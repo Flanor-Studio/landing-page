@@ -56,30 +56,21 @@ export function createInterface(stage: HTMLElement, actions: Actions) {
   }
 
   function openStation(station: Station) {
-    const { project } = station;
+    const { destination } = station;
     const panel = panels.project;
-    const comingSoon = project.status === 'coming-soon';
-    const stop = element<HTMLElement>(panel, '[data-project-stop]');
-    panel.style.setProperty('--station-color', project.color);
-    element<HTMLElement>(panel, '[data-project-name]').textContent = project.name;
-    stop.hidden = comingSoon;
-    stop.textContent = project.stop;
-    element<HTMLElement>(panel, '[data-project-details]').hidden = comingSoon;
-    element<HTMLElement>(panel, '[data-project-coming-soon]').hidden = !comingSoon;
-    if (!comingSoon) {
-      element<HTMLImageElement>(panel, '[data-project-art]').src = `${import.meta.env.BASE_URL.replace(/\/?$/, '/')}icons/${project.id}.png`;
-      element<HTMLElement>(panel, '[data-project-english]').textContent = project.english;
-      element<HTMLElement>(panel, '[data-project-description]').textContent = project.description;
-      for (const links of panel.querySelectorAll<HTMLElement>('[data-project-links]')) {
-        links.hidden = links.dataset.projectLinks !== project.id;
-      }
+    panel.setAttribute('aria-label', destination.name);
+    for (const card of panel.querySelectorAll<HTMLElement>('[data-project-card]')) {
+      card.hidden = card.dataset.projectCard !== destination.id;
+      if (card.hidden) card.querySelector('video')?.pause();
     }
     open('project');
   }
 
   for (const dialog of Object.values(panels)) {
     dialog.addEventListener('close', () => {
-      if (active === dialog && !dialog.open) active = undefined;
+      if (dialog.open) return;
+      dialog.querySelector('video')?.pause();
+      if (active === dialog) active = undefined;
     });
     dialog.addEventListener('click', event => {
       if (event.target !== dialog) return;
@@ -140,12 +131,12 @@ export function createInterface(stage: HTMLElement, actions: Actions) {
     nearby.hidden = !station;
     labels.forEach((label, index) => label.toggleAttribute('data-near', stations[index] === station));
     if (!station) return;
-    nearbyLabel.textContent = 'بازدید از ' + station.project.name;
-    if (!status.has(station.project.id)) {
-      status.add(station.project.id);
+    nearbyLabel.textContent = 'بازدید از ' + station.destination.name;
+    if (!status.has(station.destination.id)) {
+      status.add(station.destination.id);
       atlasPins[stations.indexOf(station)]?.setAttribute('data-visited', '');
       count.value = digits.format(status.size) + ' / ' + digits.format(stations.length);
-      announcement.textContent = 'به ایستگاه ' + station.project.name + ' رسیدی.';
+      announcement.textContent = 'به ایستگاه ' + station.destination.name + ' رسیدی.';
     }
   }
 
@@ -169,7 +160,7 @@ export function createInterface(stage: HTMLElement, actions: Actions) {
 
   function updateMap(pose: Point & { heading: number }) {
     position = pose;
-    if (mapContext) mapRenderer?.(mapContext, position, status);
+    if (mapContext && mapCanvas.clientWidth) mapRenderer?.(mapContext, position, status);
   }
 
   function updateLabels(project: (x: number, y: number, z: number) => Point2) {
@@ -180,6 +171,7 @@ export function createInterface(stage: HTMLElement, actions: Actions) {
       const { x, y } = project(station.buildingX, station.labelY, station.buildingZ);
       const visible = x > 75 && x < clientWidth - 75 && y > top && y < clientHeight - 135;
       label.toggleAttribute('data-offscreen', !visible);
+      if (!label.offsetWidth) return;
       if (visible) {
         const baseline = Math.max(y, top + label.offsetHeight);
         label.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(baseline)}px,0) translate(-50%,-100%)`;

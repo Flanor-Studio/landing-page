@@ -1,22 +1,67 @@
 ---
-import type { Project } from '../projects';
+import type { Destination } from '../projects';
 
 interface Props {
-  project: Extract<Project, { status: 'released' }>;
+  destination: Destination;
   inDialog?: boolean;
 }
 
-const { project, inDialog = false } = Astro.props;
+const { destination, inDialog = false } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 ---
 
-{(project.bazaarUrl || project.myketUrl || project.aparatUrl) && (
-  <div class="project-links" data-project-links={inDialog ? project.id : undefined} hidden={inDialog}>
-    {project.bazaarUrl && <a class="drive-start" href={project.bazaarUrl} target="_blank" rel="noopener"><img src={`${base}icons/bazaar.png`} alt="" width="24" height="24" loading="lazy" />دریافت از کافه‌بازار</a>}
-    {project.myketUrl && <a class="drive-start" href={project.myketUrl} target="_blank" rel="noopener"><img src={`${base}icons/myket.png`} alt="" width="24" height="24" loading="lazy" />دریافت از مایکت</a>}
-    {project.aparatUrl && <a class="hud-button" href={project.aparatUrl} target="_blank" rel="noopener"><img src={`${base}icons/aparat.png`} alt="" width="24" height="24" loading="lazy" />تماشای تیزر در آپارات</a>}
-    {(project.id === 'pazelit' || project.id === 'kif-koochooloo') && (
-      <a class="hud-button" href={`${base}${project.id}/privacy/`}>حریم خصوصی</a>
-    )}
+<article class="project-card" style={`--station-color: ${destination.color}`} data-project-card={inDialog ? destination.id : undefined} hidden={inDialog}>
+  {'teaser' in destination && destination.teaser && (
+    <div class="project-teaser">
+      <video controls playsinline preload="none" poster={destination.teaser.poster} aria-label={`تیزر بازی ${destination.name}`}>
+        <source src={destination.teaser.video} type="video/mp4" />
+      </video>
+      <button type="button" hidden aria-label={`پخش تیزر ${destination.name}`}>
+        <svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path fill="currentColor" d="M7 4 Q7 2 9 3 L22 11 Q23 12 22 13 L9 21 Q7 22 7 20Z" /></svg>
+      </button>
+    </div>
+  )}
+  <div class="project-content">
+    <header>
+      <img class="game-icon" src={destination.icon} alt="" width="52" height="52" loading="lazy" />
+      <div>
+        <h3>{destination.name}</h3>
+        <p class="english" lang="en" dir="ltr">{destination.english}</p>
+      </div>
+      {'bazaarUrl' in destination && <a class="privacy-link" href={`${base}${destination.id}/privacy/`}>حریم خصوصی</a>}
+    </header>
+    <p>{destination.description}</p>
+    <div class="project-links">
+      {'inviteUrl' in destination ? (
+        <a href={destination.inviteUrl} target="_blank" rel="noopener">پیوستن به دیسکورد فلانور</a>
+      ) : (
+        <>
+          <a href={destination.bazaarUrl} target="_blank" rel="noopener"><img src={`${base}icons/bazaar.png`} alt="" width="20" height="20" loading="lazy" />دریافت از بازار</a>
+          <a href={destination.myketUrl} target="_blank" rel="noopener"><img src={`${base}icons/myket.png`} alt="" width="20" height="20" loading="lazy" />دریافت از مایکت</a>
+          {!destination.teaser && <a class="aparat" href={`https://www.aparat.com/v/${destination.aparatId}`} target="_blank" rel="noopener"><img src={`${base}icons/aparat.png`} alt="" width="20" height="20" loading="lazy" />تماشای تیزر در آپارات</a>}
+        </>
+      )}
+    </div>
   </div>
-)}
+</article>
+
+<script>
+  for (const teaser of document.querySelectorAll('.project-teaser')) {
+    const video = teaser.querySelector('video');
+    const play = teaser.querySelector('button');
+    if (!video || !play) continue;
+    video.controls = false;
+    play.hidden = false;
+    play.addEventListener('click', async () => {
+      video.controls = true;
+      play.hidden = true;
+      video.focus({ preventScroll: true });
+      try {
+        await video.play();
+      } catch {
+        video.controls = false;
+        play.hidden = false;
+      }
+    });
+  }
+</script>

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { addCrates, createBreakables } from './breakables';
 import {
-  coast, isInPlaza, loop, mainStreet, monument, nearRoad, onIsland, paths, plazaOutline, plazaPoint, plazaWalk,
+  coast, islandRadius, isInPlaza, loop, mainStreet, monument, nearRoad, onIsland, paths, plazaOutline, plazaPoint, plazaWalk,
   pond, randomGenerator, stations, type Footprint, type Point,
 } from './layout';
 import { createLandmarks } from './landmarks';
@@ -86,7 +86,7 @@ function ocean() {
       varying vec2 world;
 
       void main() {
-        vec2 radial = world / vec2(34., 33.);
+        vec2 radial = world / vec2(${islandRadius.x}.0, ${islandRadius.z}.0);
         float angle = atan(radial.y, radial.x);
         float shore = length(radial) - 1. - .056 * sin(angle * 3. + .5) - .022 * cos(angle * 7.);
         float aqua = 1. - smoothstep(-.07, .59, shore);
@@ -124,10 +124,10 @@ function decorate(
   const crownGeometry = new THREE.IcosahedronGeometry(1, 1);
   const treePositions = [
     [-8, -11.9], [-12.9, -7.5, -.4], [-11.45, 8.9], [-9, 11.7], [-3.9, -10.2],
-    [8.1, -12.2], [9.7, -8.9], [12.25, -9.9], [24.2, 4.4], [23.2, 8.2], [23.2, -13.1],
-    [9.4, -22.2], [-10.5, -22.5], [-20.3, -14], [-22.7, -10.8], [-24.3, 12], [-21.8, 15.6],
-    [-15, 20.3], [-12.1, 23.3], [-4.8, 23.25], [2.4, 23.8], [16, 20.3], [17.1, 16.4],
-    [7.9, -.45], [12.7, 1.65, 2.7], [11, 10], [-7.4, 15.1],
+    [8.1, -12.2], [9.7, -8.9], [12.25, -9.9], [24.2, 4.4], [23.2, 8.2], [29, -14], [33, 1], [30, 11],
+    [12, -26], [-7, -28], [-26, -17], [-27, -10], [-14, -26], [-30, -2], [-29, 14], [-25, 18],
+    [-19, 21], [-16, 26], [-4.8, 23.25], [2.4, 23.8], [16, 24], [22, 18], [15, 9], [-16, 1], [-13, -10],
+    [7.9, -.45], [12.7, 1.65, 2.7], [11, 10], [-7.4, 13.1],
   ] as const;
   const trees = [];
   for (const [index, [x, z, cherryAngle]] of treePositions.entries()) {
@@ -154,9 +154,9 @@ function decorate(
     trees.push({ x, z, crowns: [main, branch], crownY: main.position.y, radius, prop });
   }
 
-  for (let count = 0; count < 115; count += 1) {
-    const randomX = (random() - .5) * 69;
-    const randomZ = (random() - .5) * 68;
+  for (let count = 0; count < 145; count += 1) {
+    const randomX = (random() - .5) * islandRadius.x * 2.14;
+    const randomZ = (random() - .5) * islandRadius.z * 2.14;
     if (!onIsland(randomX, randomZ) || onIsland(randomX, randomZ, 3.7)) continue;
     const scale = .19 + random() * 1.21;
     const material = count % 3 ? rocks : pale;
@@ -173,7 +173,7 @@ function decorate(
     breakables.add({ x: randomX, z: randomZ, halfX: scale * .75, halfZ: scale * .71 }, scale * .8, shards, [rock]);
   }
 
-  const patches = 100;
+  const patches = 142;
   const petals = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.12, 0), clay('#ffffff'), patches * 5);
   petals.receiveShadow = true;
   petals.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -185,8 +185,8 @@ function decorate(
 
   const scenery = [...buildings, ...breakables.props];
   for (let index = 0; index < patches; index += 1) {
-    const x = (random() - .5) * 62;
-    const z = (random() - .5) * 62;
+    const x = (random() - .5) * islandRadius.x * 2;
+    const z = (random() - .5) * islandRadius.x * 2;
     if (!onIsland(x, z, 2) || nearRoad(x, z, 3.5) || isInPlaza(x, z) || scenery.some(item => Math.hypot(x - item.x, z - item.z) < 3.3)) continue;
     const color = flowerColors[index % flowerColors.length];
     const first = flowerIndex;
@@ -260,7 +260,7 @@ function addPark(parent: THREE.Group, breakables: ReturnType<typeof createBreaka
     ]);
   }
 
-  for (const [x, z] of [[-13.4, 3.7], [7.15, -4.15], [14.4, -1.8], [12.9, 16.95], [-7.7, 22.7]]) {
+  for (const [x, z] of [[-13.4, 3.7], [7.15, -4.15], [14.4, -1.8], [14, 21], [-7.7, 22.7], [-20.4, -12.6], [-12, -21.6]]) {
     if (placeIslandProp(imported, 'streetlight', parent, breakables, { x, z })) continue;
     breakables.add({ x, z, halfX: .21, halfZ: .21 }, 2.57, [
       cylinder(parent, metal, .095, 2.3, x, 1.15, z, .075, 8),
@@ -277,7 +277,7 @@ function addPark(parent: THREE.Group, breakables: ReturnType<typeof createBreaka
 
   for (const { x, z } of [
     plazaPoint(-6.7, 1.48), plazaPoint(6.7, 1.48),
-    { x: 10.7, z: 8.1 }, { x: -20.3, z: 7.9 }, { x: 21.6, z: -.65 }, { x: -3.34, z: -21.9 },
+    { x: 10.7, z: 8.1 }, { x: -25, z: 10.3 }, { x: 26, z: -1.4 }, { x: .4, z: -26.9 },
   ]) {
     const plant = mesh(parent, new THREE.IcosahedronGeometry(.42, 1), clay('#6c9f70'), x, .67, z);
     plant.scale.y = 1.3;
@@ -338,8 +338,8 @@ export function createWorld(scene: THREE.Scene, imported: THREE.Group | undefine
   const trees = decorate(island, buildings, breakables, imported);
   const grass = addGrass(island, [...buildings, ...breakables.props], isInPlaza);
 
-  const rings = stations.map(({ x, z, project }) => {
-    const material = new THREE.MeshBasicMaterial({ color: project.color, transparent: true, opacity: .68, side: THREE.DoubleSide, depthWrite: false });
+  const rings = stations.map(({ x, z, destination }) => {
+    const material = new THREE.MeshBasicMaterial({ color: destination.color, transparent: true, opacity: .68, side: THREE.DoubleSide, depthWrite: false });
     const marker = new THREE.Mesh(new THREE.RingGeometry(2.23, 2.34, 58), material);
     marker.rotation.x = -Math.PI / 2;
     marker.position.set(x, .037, z);

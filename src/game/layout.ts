@@ -1,5 +1,8 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
+import { stations } from './stations';
 export { spawn, stations, type Station } from './stations';
+
+export const islandRadius = { x: 42, z: 40 };
 
 export interface Point {
   x: number;
@@ -27,7 +30,7 @@ export interface Breakable extends Footprint {
 export const coast = Array.from({ length: 96 }, (_, index) => {
   const angle = index / 96 * Math.PI * 2;
   const shape = 1 + .056 * Math.sin(angle * 3 + .5) + .022 * Math.cos(angle * 7);
-  return { x: Math.cos(angle) * 34 * shape, z: Math.sin(angle) * 33 * shape };
+  return { x: Math.cos(angle) * islandRadius.x * shape, z: Math.sin(angle) * islandRadius.z * shape };
 });
 
 export function ribbon(points: readonly (readonly [number, number])[], closed = false, segments = 70) {
@@ -35,18 +38,17 @@ export function ribbon(points: readonly (readonly [number, number])[], closed = 
 }
 
 export const loop = ribbon([
-  [-16.6, 5], [-17.7, -4.9], [-13.5, -12.5], [-7.1, -16.7], [-.5, -17.8],
-  [8.6, -16.4], [14.4, -12.9], [17, -3.5], [18, 4.7], [14.2, 12.1],
-  [6.9, 16.9], [-3.1, 18.7], [-11, 16], [-15.3, 11.3],
-], true, 135);
+  [-21, 7], [-22, -4], [-16, -15], [-7, -20], [4, -22],
+  [14, -17], [21, -4], [21, 6], [16, 14], [7, 20],
+  [-3, 21], [-12, 18], [-17, 14],
+], true, 170);
 
-export const mainStreet = ribbon([[-3.1, 18.7], [0, 12.8], [1, 6.9], [3.85, -.5], [4.35, -7], [2.5, -12.5], [-.5, -17.8]], false, 64);
+export const mainStreet = ribbon([[-3, 21], [0, 12.8], [1, 6.9], [3.85, -.5], [4.35, -7], [2.5, -14], [4, -22]], false, 80);
 
 export const paths = [
-  ribbon([[-16.5, 4.7], [-21, 4.7], [-23, 4.7]], false, 14),
-  ribbon([[-.5, -17.6], [-.5, -21], [-.5, -24]], false, 14),
-  ribbon([[16.9, -3.5], [21, -3.5], [23.5, -3.5]], false, 14),
-  ribbon([[6.8, 16.8], [9.2, 20.8], [8.5, 24], [4.3, 26.2], [-2.3, 26.7], [-7.2, 24.4], [-11, 16]], false, 48),
+  ...stations.map(({ x, z, buildingX, buildingZ }) =>
+    ribbon([[x, z], [(x + buildingX) / 2, (z + buildingZ) / 2], [buildingX, buildingZ]], false, 14)),
+  ribbon([[7, 20], [10, 25], [6, 30], [-3, 31], [-10, 27], [-12, 18]], false, 55),
 ];
 
 export const monument = { x: -6.4, z: -4.9, angle: Math.atan(.5) };
@@ -91,9 +93,11 @@ export function isInPlaza(x: number, z: number) {
 }
 
 export function onIsland(x: number, z: number, margin = 0): boolean {
-  const angle = Math.atan2(z / 33, x / 34);
+  const radialX = x / islandRadius.x;
+  const radialZ = z / islandRadius.z;
+  const angle = Math.atan2(radialZ, radialX);
   const shape = 1 + .056 * Math.sin(angle * 3 + .5) + .022 * Math.cos(angle * 7);
-  return Math.hypot(x / 34, z / 33) < shape - .04 - margin / 33;
+  return Math.hypot(radialX, radialZ) < shape - .04 - margin / islandRadius.z;
 }
 
 export function nearRoad(x: number, z: number, distance: number) {

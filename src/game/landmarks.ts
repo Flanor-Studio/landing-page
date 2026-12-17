@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
+import discordIcon from '../assets/discord.svg?raw';
 import { stations } from './layout';
 import { box, clay, cylinder, mesh } from './models';
 
@@ -115,19 +117,68 @@ function tile(parent: THREE.Group) {
   }
 }
 
+function discord(parent: THREE.Group) {
+  const blurple = clay('#5865f2');
+  const indigo = clay('#363569');
+  const trim = clay('#aaaaff');
+  const window = clay('#395681');
+  const light = new THREE.MeshStandardMaterial({ color: '#fffaff', emissive: '#d6faff', emissiveIntensity: .65 });
+  box(parent, indigo, 8.6, .36, 6.4, 0, .16, 0, .17);
+  box(parent, trim, 8.35, .16, 6.15, 0, .38, 0, .08);
+  box(parent, indigo, 7.1, 2.45, 4.65, 0, 1.64, -.28, .34);
+  box(parent, window, 6.85, 1.76, .22, 0, 1.55, 2.03, .1);
+  box(parent, blurple, 7.85, .38, 5.45, 0, 2.94, -.12, .18);
+  box(parent, light, 7.58, .09, 5.22, 0, 2.73, -.12, .04);
+  box(parent, trim, 2.45, 2.28, .44, 0, 1.55, 2.17, .18);
+  box(parent, indigo, 2.08, 2.13, .26, 0, 1.49, 2.35, .1);
+  box(parent, cream, 3, .2, 1.27, 0, .31, 3, .08);
+  box(parent, stone, 3.55, .17, 1.36, 0, .1, 3.36, .08);
+  for (const side of [-1, 1]) {
+    box(parent, window, .9, 1.87, .1, side * .49, 1.42, 2.47, .04);
+    box(parent, gold, .075, .55, .12, side * .17, 1.38, 2.55, .03);
+    for (const offset of [1.41, 2.38, 3.32]) {
+      box(parent, trim, .1, 1.95, .21, side * offset, 1.54, 2.13, .04);
+    }
+    box(parent, window, .16, 1.64, 3.65, side * 3.54, 1.55, -.25, .08);
+    cylinder(parent, cream, .39, .56, side * 3.18, .71, 2.57, .48);
+    mesh(parent, new THREE.IcosahedronGeometry(.51, 1), green, side * 3.18, 1.28, 2.57);
+  }
+
+  const [path] = new SVGLoader().parse(discordIcon).paths;
+  const facade = new THREE.ExtrudeGeometry(path.toShapes(), {
+    depth: 2.9, bevelThickness: .12, bevelSize: .26, bevelSegments: 3, curveSegments: 8,
+  });
+  facade.translate(-12, -12, 0).scale(.33, -.33, -1);
+  const sign = new THREE.Group();
+  sign.position.set(0, 5.58, 1.59);
+  sign.rotation.x = -.42;
+  parent.add(sign);
+  mesh(sign, facade, [blurple, indigo], 0, 0, 0);
+  for (const side of [-1, 1]) {
+    const eye = cylinder(sign, light, .73, .24, side * 1.32, -.3, -.08, .73, 32);
+    eye.rotation.x = Math.PI / 2;
+    eye.scale.z = 1.12;
+  }
+}
+
 export function createLandmarks(parent: THREE.Group) {
-  return stations.map((station, index) => {
+  const landmarks = {
+    pazelit: { build: puzzle, rotation: Math.PI / 2, halfX: 2.85, halfZ: 3.5 },
+    'kif-koochooloo': { build: bag, rotation: 0, halfX: 3.5, halfZ: 2.85 },
+    lajvardineh: { build: tile, rotation: -Math.PI / 5, halfX: 3.56, halfZ: 3.55 },
+    discord: { build: discord, rotation: .52, halfX: 4.3, halfZ: 3.2, angle: .52 },
+  };
+  return stations.map(station => {
     const group = new THREE.Group();
-    const rotation = [Math.PI / 2, 0, -Math.PI / 5][index];
+    const { build, rotation, ...footprint } = landmarks[station.destination.id];
     group.rotation.y = rotation;
     group.position.set(station.buildingX, .016, station.buildingZ);
     parent.add(group);
-    [puzzle, bag, tile][index](group);
+    build(group);
     return {
       x: station.buildingX,
       z: station.buildingZ,
-      halfX: [2.85, 3.5, 3.56][index],
-      halfZ: [3.5, 2.85, 3.55][index],
+      ...footprint,
     };
   });
 }

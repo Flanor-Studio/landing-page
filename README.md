@@ -1,6 +1,6 @@
 # Flanor Studio
 
-A Persian-language portfolio you explore by driving a Peykan around a 3D island. Visit the Pazelit, Kif Koochooloo, and Kashi Kari exhibits by road or use the map to travel directly. The game catalog also works without WebGL.
+A Persian-language portfolio you explore by driving a Peykan around a 3D island. Visit the Pazelit, Kif Koochooloo, and Lajvardineh exhibits, or stop at Discord House to join the studio community. The map lets you travel directly, and the game and community links also work without WebGL.
 
 ## Run locally
 

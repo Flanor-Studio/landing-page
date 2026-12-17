@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { nearRoad, onIsland, randomGenerator, type Footprint, type Point } from './layout';
+import { islandRadius, nearRoad, onIsland, randomGenerator, type Footprint, type Point } from './layout';
 import { IslandMaterial } from './materials';
 
 export function terrain(base: string, flecks: string[], paved = false) {
@@ -54,10 +54,10 @@ export function addGrass(parent: THREE.Group, obstacles: readonly Footprint[], o
     -.04, .54, .026, .078, .56, .018, .12, 1, .082,
   ], 3));
   geometry.computeVertexNormals();
-  const attempts = 21000;
+  const attempts = 29000;
   const banks = [[-10.4, 5.6], [-10.8, -9.5], [-4.7, 13.1], [10.9, 15.7], [11.3, 8.7], [10.8, -5.5]];
   const trackSize = 128;
-  const trackSpan = 64;
+  const trackSpan = islandRadius.x * 2;
   const cellSize = trackSpan / trackSize;
   const wear = new Uint8Array(trackSize * trackSize);
   const tracks = new THREE.DataTexture(wear, trackSize, trackSize, THREE.RedFormat);
@@ -73,8 +73,8 @@ export function addGrass(parent: THREE.Group, obstacles: readonly Footprint[], o
 
   for (let sample = 0; sample < attempts; sample += 1) {
     const bank = sample % 5 === 0 ? banks[Math.floor(sample / 5) % banks.length] : null;
-    const x = bank ? bank[0] + (random() - .5) * 5.6 : (random() - .5) * 62;
-    const z = bank ? bank[1] + (random() - .5) * 4.7 : (random() - .5) * 61;
+    const x = bank ? bank[0] + (random() - .5) * 5.6 : (random() - .5) * islandRadius.x * 2;
+    const z = bank ? bank[1] + (random() - .5) * 4.7 : (random() - .5) * islandRadius.z * 2;
     const field = .5 + .25 * Math.sin(x * .65 + z * .31) + .25 * Math.sin(z * .62 - x * .14);
     const roadEdge = 2.66 + field * .65;
     if (field < .16 || !onIsland(x, z, 4.4) || nearRoad(x, z, roadEdge) || openingClear(x, z)) continue;

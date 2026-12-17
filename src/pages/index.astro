@@ -1,14 +1,15 @@
 ---
 import '@fontsource-variable/space-grotesk';
 import '../styles/site.css';
-import ProjectComingSoon from '../components/ProjectComingSoon.astro';
 import ProjectLinks from '../components/ProjectLinks.astro';
 import { atlasPosition, atlasSize } from '../game/map';
 import { stations } from '../game/stations';
-import { projects } from '../projects';
+import propsUrl from '../assets/island-props.glb?url';
+import fontUrl from '../assets/vazirmatn.woff2?url';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 const description = 'با یک پیکان در جزیرهٔ فلانور رانندگی کنید و بازی‌های استودیو را پیدا کنید.';
+const digits = new Intl.NumberFormat('fa-IR');
 ---
 
 <!doctype html>
@@ -17,6 +18,8 @@ const description = 'با یک پیکان در جزیرهٔ فلانور ران�
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#1a303c" />
+    <link rel="preload" href={fontUrl} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={propsUrl} as="fetch" crossorigin />
     <meta name="description" content={description} />
     <link rel="icon" href={`${base}logo.png`} type="image/png" />
     <title>جزیرهٔ فلانور | Flanor Studio</title>
@@ -30,7 +33,7 @@ const description = 'با یک پیکان در جزیرهٔ فلانور ران�
           <h1>استودیو فلانور</h1>
           <p class="splash-status" role="status">در حال آماده‌سازی جزیره…</p>
           <p class="splash-error" data-world-error role="status" hidden>جزیره بارگذاری نشد. بازی‌ها را می‌توانی از فهرست باز کنی.</p>
-          <a href="#projects">دیدن بازی‌ها</a>
+          <a href="#projects" data-open="catalog" aria-haspopup="dialog">دیدن بازی‌ها</a>
         </div>
         <div class="game-view" aria-hidden="true"><canvas data-world-canvas></canvas></div>
         <div class="game-edge" aria-hidden="true"></div>
@@ -41,6 +44,13 @@ const description = 'با یک پیکان در جزیرهٔ فلانور ران�
             <span class="brand-wordmark"><strong dir="rtl">استودیو فلانور</strong><small lang="en">FLANOR STUDIO</small></span>
           </a>
           <div class="top-actions">
+            <button class="drive-start" type="button" data-open="catalog" aria-haspopup="dialog">
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+                <rect x="1" y="1" width="8" height="8" rx="2"/><rect x="11" y="1" width="8" height="8" rx="2"/>
+                <rect x="1" y="11" width="8" height="8" rx="2"/><rect x="11" y="11" width="8" height="8" rx="2"/>
+              </svg>
+              بازی‌ها
+            </button>
             <button class="hud-button" type="button" data-open="map" aria-haspopup="dialog">
               <i class="icon icon-map" aria-hidden="true"></i><span>نقشه</span><kbd>M</kbd>
             </button>
@@ -51,13 +61,11 @@ const description = 'با یک پیکان در جزیرهٔ فلانور ران�
         </header>
 
         <div class="station-labels" data-stations hidden>
-          {projects.map((project, index) => (
+          {stations.map(({ destination }, index) => (
             <button class="station-label" type="button" data-station={index}
-              style={`--station-color: ${project.color}`} aria-haspopup="dialog">
-              {project.status === 'released'
-                ? <img src={`${base}icons/${project.id}.png`} alt="" width="28" height="28" />
-                : <i aria-hidden="true"></i>}
-              {project.name}
+              style={`--station-color: ${destination.color}`} aria-haspopup="dialog">
+              <img src={destination.icon} alt="" width="28" height="28" />
+              {destination.name}
             </button>
           ))}
         </div>
@@ -68,7 +76,7 @@ const description = 'با یک پیکان در جزیرهٔ فلانور ران�
               <canvas data-mini-map width="300" height="225" aria-hidden="true"></canvas>
               <span class="map-n" aria-hidden="true" dir="ltr">N</span>
             </span>
-            <span class="mini-map-foot"><strong>نقشهٔ جزیره</strong><output data-count dir="ltr">۰ / ۳</output></span>
+            <span class="mini-map-foot"><strong>نقشهٔ جزیره</strong><output data-count dir="ltr">{digits.format(0)} / {digits.format(stations.length)}</output></span>
           </button>
 
           <div class="nearby" data-nearby hidden>
@@ -109,21 +117,10 @@ const description = 'با یک پیکان در جزیرهٔ فلانور ران�
       </section>
 
       <section class="fallback" id="projects" aria-labelledby="fallback-title">
-        <h2 id="fallback-title">بازی‌های استودیو فلانور</h2>
+        <h2 id="fallback-title">بازی‌ها و انجمن فلانور</h2>
         <div class="fallback-grid">
-          {projects.map(project => (
-            <article style={`--station-color: ${project.color}`}>
-              <span class="project-dot" aria-hidden="true"></span>
-              <h3>{project.name}</h3>
-              {project.status === 'coming-soon' ? <ProjectComingSoon /> : (
-                <>
-                  <img class="game-icon" src={`${base}icons/${project.id}.png`} alt="" width="120" height="120" loading="lazy" />
-                  <p class="english" lang="en" dir="ltr">{project.english}</p>
-                  <p>{project.description}</p>
-                  <ProjectLinks project={project} />
-                </>
-              )}
-            </article>
+          {stations.map(({ destination }) => (
+            <ProjectLinks destination={destination} />
           ))}
         </div>
       </section>
@@ -138,15 +135,13 @@ const description = 'با یک پیکان در جزیرهٔ فلانور ران�
         <canvas data-atlas width={atlasSize.width} height={atlasSize.height} aria-hidden="true"></canvas>
         <span class="map-n" dir="ltr" aria-hidden="true">N</span>
         {stations.map((station, index) => {
-          const { project } = station;
+          const { destination } = station;
           const { left, top } = atlasPosition(station);
           return (
             <button class="atlas-pin" type="button" data-travel={index}
-              style={`--station-color: ${project.color}; left: ${left}%; top: ${top}%`}
-              aria-label={`رفتن به ${project.name}`} title={project.name}>
-              {project.status === 'released'
-                ? <img src={`${base}icons/${project.id}.png`} alt="" width="32" height="32" />
-                : <span class="project-dot" aria-hidden="true"></span>}
+              style={`--station-color: ${destination.color}; left: ${left}%; top: ${top}%`}
+              aria-label={`رفتن به ${destination.name}`} title={destination.name}>
+              <img src={destination.icon} alt="" width="32" height="32" />
             </button>
           );
         })}
@@ -156,9 +151,9 @@ const description = 'با یک پیکان در جزیرهٔ فلانور ران�
         <span class="map-key-plaza">میدان استودیو</span>
       </div>
       <div class="panel-list map-stops">
-        {projects.map((project, index) => (
-          <button type="button" data-travel={index} style={`--station-color: ${project.color}`}>
-            <span class="project-dot" aria-hidden="true"></span><strong>{project.name}</strong><small>{project.stop}</small>
+        {stations.map(({ destination }, index) => (
+          <button type="button" data-travel={index} style={`--station-color: ${destination.color}`}>
+            <span class="project-dot" aria-hidden="true"></span><strong>{destination.name}</strong><small>{destination.stop}</small>
           </button>
         ))}
       </div>
@@ -187,34 +182,26 @@ const description = 'با یک پیکان در جزیرهٔ فلانور ران�
 
     <dialog class="panel" data-panel="catalog" aria-labelledby="catalog-title">
       <header class="panel-head">
-        <div><h2 id="catalog-title">بازی‌های فلانور</h2><p>سه بازی در سه ایستگاه جزیره.</p></div>
+        <div><h2 id="catalog-title">بازی‌های فلانور</h2><p>برای دیدن تیزر و دریافت بازی، آن را انتخاب کن.</p></div>
         <form method="dialog"><button class="close-button" aria-label="بستن" autofocus>×</button></form>
       </header>
       <div class="panel-list catalog-list">
-        {projects.map((project, index) => (
+        {stations.map(({ destination: project }, index) => (
           <button type="button" data-station={index} style={`--station-color: ${project.color}`}>
-            <span class="project-dot" aria-hidden="true"></span><strong>{project.name}</strong><small>{project.stop}</small>
+            <img src={project.icon} width="44" height="44" alt="" />
+            <span><strong>{project.name}</strong><small>{'inviteUrl' in project ? 'پیوستن به انجمن فلانور' : project.stop}</small></span>
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M12 3 6 9l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           </button>
         ))}
       </div>
     </dialog>
 
-    <dialog class="panel project-panel" data-panel="project" aria-labelledby="project-title">
-      <header class="panel-head">
-        <div><p class="project-stop" data-project-stop></p><h2 id="project-title" data-project-name></h2></div>
-        <form method="dialog"><button class="close-button" aria-label="بستن" autofocus>×</button></form>
-      </header>
-      <ProjectComingSoon inDialog />
-      <div data-project-details hidden>
-        <div class="project-content">
-          <div class="project-art"><img data-project-art class="game-icon" alt="" width="120" height="120" /></div>
-          <div><p class="english" lang="en" dir="ltr" data-project-english></p><p data-project-description></p></div>
-        </div>
-        {projects.map(project => project.status === 'released' && <ProjectLinks project={project} inDialog />)}
-        <div class="panel-actions">
-          <form method="dialog"><button class="drive-start">ادامهٔ گشت</button></form>
-          <button type="button" class="hud-button" data-open="catalog">همهٔ بازی‌ها</button>
-        </div>
+    <dialog class="panel project-panel" data-panel="project">
+      <form method="dialog"><button class="close-button" aria-label="بستن" autofocus>×</button></form>
+      {stations.map(({ destination }) => <ProjectLinks destination={destination} inDialog />)}
+      <div class="project-footer">
+        <form method="dialog"><button>ادامهٔ گشت</button></form>
+        <button type="button" data-open="catalog">همهٔ بازی‌ها</button>
       </div>
     </dialog>
 

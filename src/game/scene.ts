@@ -65,7 +65,7 @@ export function createScene(canvas: HTMLCanvasElement, props: THREE.Group | unde
   function resize(nextWidth: number, nextHeight: number) {
     nextWidth = Math.max(1, nextWidth);
     nextHeight = Math.max(1, nextHeight);
-    const pixelRatio = Math.min(devicePixelRatio || 1, 1.5);
+    const pixelRatio = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(3_000_000 / (nextWidth * nextHeight)));
     if (width === nextWidth && height === nextHeight && renderer.getPixelRatio() === pixelRatio) return;
     width = nextWidth;
     height = nextHeight;

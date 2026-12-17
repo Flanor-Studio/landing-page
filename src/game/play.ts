@@ -21,6 +21,7 @@ export async function mountIsland(stage: HTMLElement, view: ReturnType<typeof cr
   let last = 0;
   let time = 0;
   let mapTime = 0;
+  let idleTime = 0;
   let redraw = true;
 
   function reset() {
@@ -46,22 +47,30 @@ export async function mountIsland(stage: HTMLElement, view: ReturnType<typeof cr
     time += dt;
     view.setSpeed(driving.state.speed);
     mapTime += dt;
-    if (redraw || mapTime > .085) {
+    if (redraw || (mapTime > .085 && idleTime < 1)) {
       view.updateMap(driving.state);
       mapTime = 0;
     }
     game.draw(dt, time, driving.state, station ? stations.indexOf(station) : -1, reduced.matches, redraw);
-    view.updateLabels(game.project);
+    if (redraw || idleTime < 2) view.updateLabels(game.project);
     redraw = false;
   }
 
   function render(timestamp: number) {
     frame = 0;
     if (document.hidden || signal.aborted) return;
-    const dt = last ? Math.min(.055, (timestamp - last) / 1000) : 0;
-    last = timestamp;
-    if (!view.panel) drawFrame(dt);
     frame = requestAnimationFrame(render);
+    if (view.panel) {
+      last = 0;
+      return;
+    }
+    const elapsed = timestamp - last;
+    if (idleTime >= 2 && !redraw && elapsed < 1000 / 24) return;
+    const dt = last ? Math.min(.055, elapsed / 1000) : 0;
+    last = timestamp;
+    if (redraw || driving.state.speed || driving.state.height) idleTime = 0;
+    else idleTime += dt;
+    drawFrame(dt);
   }
 
   function resize() {

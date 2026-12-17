@@ -1,6 +1,6 @@
-import { coast, loop, mainStreet, paths, plazaOutline, plazaPoint, plazaWalk, pond, stations, type Point } from './layout';
+import { coast, islandRadius, loop, mainStreet, paths, plazaOutline, plazaPoint, plazaWalk, pond, stations, type Point } from './layout';
 
-const mapSpan = 78;
+const mapSpan = Math.max(islandRadius.x, islandRadius.z) * 2.32;
 export const atlasSize = { width: 768, height: 500 };
 
 export function atlasPosition({ x, z }: Point) {
@@ -79,12 +79,12 @@ export function drawMap(context: CanvasRenderingContext2D, pose: Point & { headi
   context.restore();
 
   if (!atlas) {
-    for (const { project, x, z } of stations) {
+    for (const { destination, x, z } of stations) {
       context.beginPath();
       context.arc(x, z, 2.25, 0, Math.PI * 2);
-      context.fillStyle = visited.has(project.id) ? project.color : '#253b43';
+      context.fillStyle = visited.has(destination.id) ? destination.color : '#253b43';
       context.fill();
-      context.strokeStyle = project.color;
+      context.strokeStyle = destination.color;
       context.lineWidth = 1.02;
       context.stroke();
     }
