@@ -27,7 +27,7 @@ function surface(x: number, z: number) {
 }
 
 export function createDriving(buildings: readonly Footprint[], props: readonly Breakable[]) {
-  const initial = { speed: 0, lateral: 0, steer: 0, height: 0, braking: false, compression: 0, pitch: 0, roll: 0 };
+  const initial = { speed: 0, lateral: 0, steer: 0, height: 0, braking: false, boosting: false, compression: 0, pitch: 0, roll: 0 };
   const state = { ...spawn, ...initial };
   let vertical = 0,
     spring = 0,
@@ -71,6 +71,7 @@ export function createDriving(buildings: readonly Footprint[], props: readonly B
     const { grip, drag } = surface(state.x, state.z);
     const before = state.speed;
     state.braking = brake || throttle * before < -0.2;
+    state.boosting = boost && !state.braking && throttle >= 0;
     state.steer += (steering - state.steer) * 0.085;
     if (jump && !jumpHeld && !state.height) vertical = 6.8;
     jumpHeld = jump;

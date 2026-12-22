@@ -68,7 +68,7 @@ export async function mountIsland(stage: HTMLElement, view: ReturnType<typeof cr
     if (idleTime >= 2 && !redraw && elapsed < 1000 / 24) return;
     const dt = last ? Math.min(.055, elapsed / 1000) : 0;
     last = timestamp;
-    if (redraw || driving.state.speed || driving.state.lateral || driving.state.height) idleTime = 0;
+    if (redraw || driving.state.speed || driving.state.lateral || driving.state.height || driving.state.boosting) idleTime = 0;
     else idleTime += dt;
     drawFrame(dt);
   }

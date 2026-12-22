@@ -3,7 +3,7 @@ import { stations } from './stations';
 import type { VehiclePose } from './driving';
 import { createPars } from './pars';
 import { createWorld } from './world';
-import { createDust } from './scenery';
+import { createDust, createNitroTrail } from './scenery';
 import { sunPosition } from './materials';
 
 export function createScene(canvas: HTMLCanvasElement, props: THREE.Group | undefined) {
@@ -41,6 +41,7 @@ export function createScene(canvas: HTMLCanvasElement, props: THREE.Group | unde
   const car = createPars();
   scene.add(car.root);
   const dust = createDust(scene);
+  const nitro = createNitroTrail(scene);
 
   let aspect = 1;
   let viewHeight = 52;
@@ -101,6 +102,7 @@ export function createScene(canvas: HTMLCanvasElement, props: THREE.Group | unde
     world.breakables.update(dt, reduceMotion);
     world.update(reduceMotion ? 0 : time, nearest, pose, cameraOffset);
     dust.update(dt, pose, !reduceMotion);
+    nitro.update(dt, pose, !reduceMotion);
     if (updateShadows) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
   }
@@ -119,7 +121,10 @@ export function createScene(canvas: HTMLCanvasElement, props: THREE.Group | unde
     prepare: () => renderer.compileAsync(scene, camera),
     buildings: world.buildings,
     props: world.breakables.props,
-    resetEffects: dust.reset,
+    resetEffects: () => {
+      dust.reset();
+      nitro.reset();
+    },
     restoreScenery: world.reset,
     shadowsDirty: () => world.breakables.active,
     dispose: () => renderer.dispose(),

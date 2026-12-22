@@ -34,9 +34,9 @@ try {
       samples.push({ ...drive.state });
     }
     run(1);
-    assert(drive.state.speed > 10);
-    run(0.2, { steering: 1 });
-    assert(Math.abs(drive.state.lateral) > 1);
+    assert(drive.state.speed > 10 && !drive.state.boosting);
+    run(0.2, { steering: 1, boost: true });
+    assert(Math.abs(drive.state.lateral) > 1 && drive.state.boosting);
     run(0.4, { jump: true });
     assert(drive.state.height > 1);
     run(0.4);
