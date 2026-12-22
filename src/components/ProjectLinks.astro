@@ -13,7 +13,7 @@ const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 <article class="project-card" style={`--station-color: ${destination.color}`} data-project-card={inDialog ? destination.id : undefined} hidden={inDialog}>
   {'teaser' in destination && destination.teaser && (
     <div class="project-teaser">
-      <video controls playsinline preload="none" poster={destination.teaser.poster} aria-label={`تیزر بازی ${destination.name}`}>
+      <video controls playsinline preload="none" data-poster={destination.teaser.poster} aria-label={`تیزر بازی ${destination.name}`}>
         <source src={destination.teaser.video} type="video/mp4" />
       </video>
       <button type="button" hidden aria-label={`پخش تیزر ${destination.name}`}>

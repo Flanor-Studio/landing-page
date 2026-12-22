@@ -1,26 +1,43 @@
 import * as THREE from 'three';
-import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
-import discordIcon from '../assets/discord.svg?raw';
 import { terrain } from './terrain';
 import { stations } from './layout';
 import { batch, box, clay, gloss, cylinder, mesh } from './models';
 
-const cream = clay('#fff0cd');
-const stone = clay('#b98c66');
-const glass = gloss('#325957');
-const dark = clay('#273f40');
-const peach = terrain('#f2ad70',['#eaa97888','#fff7d433']);
-const gold = gloss('#f2b74d');
-const coral = terrain('#dc6655',['#aa463544','#fff2cd22']);
-const rust = clay('#a64e40');
-const green = terrain('#528d74',['#3c715599','#adc79155']);
-green.map!.repeat.set(2, .24);
-const teal = gloss('#079f9c', 28);
-const blue = clay('#388991');
-const cobalt = clay('#37628b');
-const lilac = clay('#8b80ac');
+// Precomputed outer contour of src/assets/discord.svg (avoids bundling 32KB SVGLoader).
+const discordOutline: readonly (readonly [number, number])[] = [
+  [20.32,4.37],[19.93,4.2],[19.53,4.03],[19.14,3.87],[18.73,3.72],[18.33,3.58],[17.92,3.45],[17.51,3.33],
+  [17.1,3.22],[16.69,3.11],[16.27,3.02],[15.85,2.93],[15.43,2.85],[15.25,3.09],[15.14,3.3],[15.03,3.51],
+  [14.93,3.73],[14.83,3.94],[14.75,4.14],[13.82,4.03],[12.9,3.96],[11.99,3.93],[11.07,3.96],[10.16,4.03],
+  [9.26,4.14],[9.17,3.94],[9.07,3.73],[8.97,3.51],[8.86,3.3],[8.75,3.09],[8.64,2.89],[8.14,2.93],
+  [7.72,3.02],[7.31,3.11],[6.89,3.22],[6.48,3.33],[6.07,3.45],[5.66,3.58],[5.26,3.72],[4.86,3.87],
+  [4.46,4.03],[4.07,4.2],[3.68,4.37],[2.27,6.71],[1.25,9.01],[0.55,11.29],[0.14,13.56],[0,15.81],
+  [0.1,18.06],[1.15,18.82],[2.16,19.43],[3.16,19.97],[4.16,20.42],[5.14,20.81],[6.12,21.14],[6.43,20.8],
+  [6.65,20.47],[6.86,20.14],[7.06,19.81],[7.25,19.47],[7.43,19.12],[7.07,18.89],[6.75,18.75],[6.44,18.61],
+  [6.13,18.45],[5.82,18.29],[5.52,18.12],[5.57,17.95],[5.7,17.85],[5.82,17.75],[5.95,17.69],[7.95,18.44],
+  [9.97,18.89],[12.01,19.04],[14.04,18.89],[16.05,18.44],[18.02,17.69],[18.16,17.75],[18.29,17.85],[18.41,17.95],
+  [18.5,18.06],[18.32,18.21],[18.17,18.29],[18.01,18.38],[17.86,18.46],[17.71,18.53],[17.55,18.61],[17.39,18.68],
+  [17.24,18.75],[17.08,18.82],[16.92,18.89],[16.76,18.95],[16.59,19.01],[16.74,19.47],[16.93,19.81],[17.13,20.14],
+  [17.34,20.47],[17.56,20.8],[17.78,21.11],[18.85,20.81],[19.83,20.42],[20.83,19.97],[21.83,19.43],[22.84,18.82],
+  [23.87,18.11],[24,15.53],[23.8,13.1],[23.33,10.78],[22.58,8.56],[21.59,6.43],
+];
 
-function storefront(parent: THREE.Group, wall: THREE.Material, trim: THREE.Material) {
+export function createLandmarks(parent: THREE.Group) {
+  const cream = clay('#fff0cd');
+  const stone = clay('#b98c66');
+  const glass = gloss('#325957');
+  const dark = clay('#273f40');
+  const peach = terrain('#f2ad70',['#eaa97888','#fff7d433']);
+  const gold = gloss('#f2b74d');
+  const coral = terrain('#dc6655',['#aa463544','#fff2cd22']);
+  const rust = clay('#a64e40');
+  const green = terrain('#528d74',['#3c715599','#adc79155']);
+  green.map!.repeat.set(2, .24);
+  const teal = gloss('#079f9c', 28);
+  const blue = clay('#388991');
+  const cobalt = clay('#37628b');
+  const lilac = clay('#8b80ac');
+
+  function storefront(parent: THREE.Group, wall: THREE.Material, trim: THREE.Material) {
   box(parent, stone, 7.7, .25, 5.8, 0, .093, -.2, .13);
   box(parent, wall, 6.7, 3.7, 4.8, 0, 1.98, -.34, .15);
   box(parent, trim, 7.13, .37, 5.15, 0, 3.9, -.34, .12);
@@ -127,51 +144,54 @@ function tile(parent: THREE.Group) {
   }
 }
 
-function discord(parent: THREE.Group) {
-  const blurple = clay('#5865f2');
-  const indigo = clay('#363569');
-  const trim = clay('#aaaaff');
-  const window = gloss('#395681');
-  const light = new THREE.MeshStandardMaterial({ color: '#fffaff', emissive: '#d6faff', emissiveIntensity: .65 });
-  box(parent, indigo, 8.6, .36, 6.4, 0, .16, 0, .17);
-  box(parent, trim, 8.35, .16, 6.15, 0, .38, 0, .08);
-  box(parent, indigo, 7.1, 2.45, 4.65, 0, 1.64, -.28, .34);
-  box(parent, window, 6.85, 1.76, .22, 0, 1.55, 2.03, .1);
-  box(parent, blurple, 7.85, .38, 5.45, 0, 2.94, -.12, .18);
-  box(parent, light, 7.58, .09, 5.22, 0, 2.73, -.12, .04);
-  box(parent, trim, 2.45, 2.28, .44, 0, 1.55, 2.17, .18);
-  box(parent, indigo, 2.08, 2.13, .26, 0, 1.49, 2.35, .1);
-  box(parent, cream, 3, .2, 1.27, 0, .31, 3, .08);
-  box(parent, stone, 3.55, .17, 1.36, 0, .1, 3.36, .08);
-  for (const side of [-1, 1]) {
-    box(parent, window, .9, 1.87, .1, side * .49, 1.42, 2.47, .04);
-    box(parent, gold, .075, .55, .12, side * .17, 1.38, 2.55, .03);
-    for (const offset of [1.41, 2.38, 3.32]) {
-      box(parent, trim, .1, 1.95, .21, side * offset, 1.54, 2.13, .04);
+  function discord(parent: THREE.Group) {
+    const blurple = clay('#5865f2');
+    const indigo = clay('#363569');
+    const trim = clay('#aaaaff');
+    const window = gloss('#395681');
+    const light = new THREE.MeshBasicMaterial({ color: '#eefaff', toneMapped: false });
+    const bushGeo = new THREE.IcosahedronGeometry(.51, 1);
+    box(parent, indigo, 8.6, .36, 6.4, 0, .16, 0, .17);
+    box(parent, trim, 8.35, .16, 6.15, 0, .38, 0, .08);
+    box(parent, indigo, 7.1, 2.45, 4.65, 0, 1.64, -.28, .34);
+    box(parent, window, 6.85, 1.76, .22, 0, 1.55, 2.03, .1);
+    box(parent, blurple, 7.85, .38, 5.45, 0, 2.94, -.12, .18);
+    box(parent, light, 7.58, .09, 5.22, 0, 2.73, -.12, .04);
+    box(parent, trim, 2.45, 2.28, .44, 0, 1.55, 2.17, .18);
+    box(parent, indigo, 2.08, 2.13, .26, 0, 1.49, 2.35, .1);
+    box(parent, cream, 3, .2, 1.27, 0, .31, 3, .08);
+    box(parent, stone, 3.55, .17, 1.36, 0, .1, 3.36, .08);
+    for (const side of [-1, 1]) {
+      box(parent, window, .9, 1.87, .1, side * .49, 1.42, 2.47, .04);
+      box(parent, gold, .075, .55, .12, side * .17, 1.38, 2.55, .03);
+      for (const offset of [1.41, 2.38, 3.32]) {
+        box(parent, trim, .1, 1.95, .21, side * offset, 1.54, 2.13, .04);
+      }
+      box(parent, window, .16, 1.64, 3.65, side * 3.54, 1.55, -.25, .08);
+      cylinder(parent, cream, .39, .56, side * 3.18, .71, 2.57, .48);
+      mesh(parent, bushGeo, green, side * 3.18, 1.28, 2.57);
     }
-    box(parent, window, .16, 1.64, 3.65, side * 3.54, 1.55, -.25, .08);
-    cylinder(parent, cream, .39, .56, side * 3.18, .71, 2.57, .48);
-    mesh(parent, new THREE.IcosahedronGeometry(.51, 1), green, side * 3.18, 1.28, 2.57);
+
+    const shape = new THREE.Shape(discordOutline.map(([x, y]) => new THREE.Vector2(x, y)));
+    for (const cx of [8.02, 15.99]) {
+      shape.holes.push(new THREE.Path().absellipse(cx, 12.91, 2.16, 2.42, 0, Math.PI * 2, true, 0));
+    }
+    const facade = new THREE.ExtrudeGeometry(shape, {
+      depth: 2.9, bevelThickness: .12, bevelSize: .26, bevelSegments: 3, curveSegments: 8,
+    });
+    facade.translate(-12, -12, 0).scale(.33, -.33, -1);
+    const sign = new THREE.Group();
+    sign.position.set(0, 5.58, 1.59);
+    sign.rotation.x = -.42;
+    parent.add(sign);
+    mesh(sign, facade, [blurple, indigo], 0, 0, 0);
+    for (const side of [-1, 1]) {
+      const eye = cylinder(sign, light, .73, .24, side * 1.32, -.3, -.08, .73, 32);
+      eye.rotation.x = Math.PI / 2;
+      eye.scale.z = 1.12;
+    }
   }
 
-  const [path] = new SVGLoader().parse(discordIcon).paths;
-  const facade = new THREE.ExtrudeGeometry(path.toShapes(), {
-    depth: 2.9, bevelThickness: .12, bevelSize: .26, bevelSegments: 3, curveSegments: 8,
-  });
-  facade.translate(-12, -12, 0).scale(.33, -.33, -1);
-  const sign = new THREE.Group();
-  sign.position.set(0, 5.58, 1.59);
-  sign.rotation.x = -.42;
-  parent.add(sign);
-  mesh(sign, facade, [blurple, indigo], 0, 0, 0);
-  for (const side of [-1, 1]) {
-    const eye = cylinder(sign, light, .73, .24, side * 1.32, -.3, -.08, .73, 32);
-    eye.rotation.x = Math.PI / 2;
-    eye.scale.z = 1.12;
-  }
-}
-
-export function createLandmarks(parent: THREE.Group) {
   const landmarks = {
     pazelit: { build: puzzle, rotation: Math.PI / 2, halfX: 2.85, halfZ: 3.5 },
     'kif-koochooloo': { build: bag, rotation: 0, halfX: 3.5, halfZ: 2.85 },

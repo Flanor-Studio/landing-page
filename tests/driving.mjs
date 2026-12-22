@@ -12,6 +12,18 @@ try {
   const { stations, visitRadius, vehicle } = await vite.ssrLoadModule('/src/game/layout.ts');
   const { createBreakables } = await vite.ssrLoadModule('/src/game/breakables.ts');
 
+  const { addLettering } = await vite.ssrLoadModule('/src/game/plaza.ts');
+  const { monument, plazaPoint } = await vite.ssrLoadModule('/src/game/layout.ts');
+  const sign = createBreakables(new Scene());
+  addLettering(new Group(), sign);
+  const car = createDriving([], sign.props);
+  car.place({ ...plazaPoint(0, 4), heading: monument.angle + Math.PI });
+  for (let i = 0; i < 60; i++) car.step(1 / 60, { throttle: 1, steering: 0 });
+  assert(sign.active && sign.props.some(part => part.broken));
+  assert(sign.props.some(part => !part.broken));
+  sign.reset();
+  assert(!sign.active && sign.props.every(part => !part.broken));
+
   function simulate(fps) {
     const drive = createDriving([], []);
     const samples = [];

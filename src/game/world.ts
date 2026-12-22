@@ -6,8 +6,8 @@ import {
 } from './layout';
 import { createLandmarks } from './landmarks';
 import { placeIslandProp } from './island-props';
-import { box, clay, gloss, cylinder, mesh } from './models';
-import { addHillside } from './plaza';
+import { batch, box, clay, gloss, cylinder, mesh } from './models';
+import { addLettering } from './plaza';
 import { addGrass, terrain } from './terrain';
 
 function planarUV(geometry: THREE.BufferGeometry) {
@@ -122,7 +122,17 @@ function decorate(
   const rocks = terrain('#90847b',['#c4bab180','#50494090']);
   const rockGeometry = new THREE.IcosahedronGeometry(1, 0);
   const crowns = ['#588f78', '#80a35e', '#4e8c85', '#bcad61', '#d99683'];
+  const crownColors = crowns.map(color => new THREE.Color(color));
+  const solidCrowns = crowns.map(clay);
+  const fadedCrowns = crowns.map(color => {
+    const material = clay(color);
+    material.transparent = true;
+    material.opacity = .31;
+    material.depthWrite = false;
+    return material;
+  });
   const crownGeometry = new THREE.IcosahedronGeometry(1, 1);
+  const trunkGeometry = new THREE.CylinderGeometry(.13, .17, 1, 7);
   const treePositions = [
     [-8, -11.9], [-12.9, -7.5, -.4], [-11.45, 8.9], [-9, 11.7], [-3.9, -10.2],
     [8.1, -12.2], [9.7, -8.9], [12.25, -9.9], [24.2, 4.4], [23.2, 8.2], [29, -14], [33, 1], [30, 11],
@@ -132,7 +142,23 @@ function decorate(
     [17,-29],[31,16],[26,21],[21,26],[17,30],[5,30],[-7,29],[-19,29],[-23,25],
     [7.9, -.45], [12.7, 1.65, 2.7], [11, 10], [-7.4, 13.1],
   ] as const;
-  const trees = [];
+  const maxTrees = treePositions.length;
+  const trunkInstances = new THREE.InstancedMesh(trunkGeometry, wood, maxTrees);
+  trunkInstances.castShadow = trunkInstances.receiveShadow = true;
+  trunkInstances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const crownInstances = new THREE.InstancedMesh(crownGeometry, clay('#ffffff'), maxTrees * 3);
+  crownInstances.castShadow = crownInstances.receiveShadow = true;
+  crownInstances.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const zeroMatrix = new THREE.Matrix4().makeScale(0, 0, 0);
+  const treeTransform = new THREE.Object3D();
+  let trunkCount = 0;
+  let crownCount = 0;
+  const trees: {
+    x: number; z: number; crownY: number; radius: number;
+    prop: { broken: boolean };
+    setFaded(obscures: boolean): void;
+  }[] = [];
+
   for (const [index, [x, z, cherryAngle]] of treePositions.entries()) {
     if (!onIsland(x,z,4) || nearStation(x,z,2) || nearRoad(x,z,3) || isInPlaza(x,z)) continue;
     const height = 1.1 + random() * .96;
@@ -142,35 +168,144 @@ function decorate(
     if (cherryAngle !== undefined) {
       const cherry = placeIslandProp(imported, 'cherry', flora, breakables, { x, z }, cherryAngle);
       if (cherry) {
-        trees.push({ x, z, ...cherry });
+        let faded = false;
+        trees.push({
+          x, z, crownY: cherry.crownY, radius: cherry.radius, prop: cherry.prop,
+          setFaded(obscures) {
+            if (faded === obscures) return;
+            faded = obscures;
+            for (const crown of cherry.crowns) {
+              crown.material.transparent = obscures;
+              crown.material.opacity = obscures ? .31 : 1;
+              crown.material.depthWrite = !obscures;
+            }
+          },
+        });
         continue;
       }
     }
-    const stump = cylinder(flora, wood, .153, height * .48, x, height * .24, z, .13, 7);
-    const trunk = cylinder(flora, wood, .17, height * .52, x, height * .74, z, .153, 7);
     const tone = index % crowns.length;
-    const main = mesh(flora, crownGeometry, clay(crowns[tone]), x, height + .7, z);
-    main.scale.set(radius, radius * stretch, radius * .91);
-    main.rotation.set(...rotation);
-    const branch = mesh(flora, crownGeometry, clay(crowns[(tone + 1) % crowns.length]), x + radius * .6, height + .17, z + radius * .28);
-    branch.scale.setScalar(radius * .61);
-    const tuft = mesh(flora, crownGeometry, clay(crowns[tone]), x-radius*.52, height+.96, z-radius*.26);
-    tuft.scale.set(radius*.59,radius*.84,radius*.64);
-    const prop = breakables.add({ x, z, halfX: .24, halfZ: .24 }, height + radius, [stump, trunk, main, branch, tuft], 'tree');
-    trees.push({ x, z, crowns: [main, branch, tuft], crownY: main.position.y, radius, prop });
-  }
+    const altTone = (tone + 1) % crowns.length;
+    const tIdx = trunkCount++;
+    const cIdx = crownCount;
+    crownCount += 3;
 
+    treeTransform.position.set(x, height * .5, z);
+    treeTransform.rotation.set(0, 0, 0);
+    treeTransform.scale.set(1, height, 1);
+    treeTransform.updateMatrix();
+    const trunkMatrix = treeTransform.matrix.clone();
+    trunkInstances.setMatrixAt(tIdx, trunkMatrix);
+
+    const crownSpecs = [
+      { ox: 0, oy: height + .7, oz: 0, sx: radius, sy: radius * stretch, sz: radius * .91, rot: rotation, tone },
+      { ox: radius * .6, oy: height + .17, oz: radius * .28, sx: radius * .61, sy: radius * .61, sz: radius * .61, rot: [0, 0, 0] as const, tone: altTone },
+      { ox: -radius * .52, oy: height + .96, oz: -radius * .26, sx: radius * .59, sy: radius * .84, sz: radius * .64, rot: [0, 0, 0] as const, tone },
+    ];
+    const crownMatrices = crownSpecs.map((spec, offset) => {
+      treeTransform.position.set(x + spec.ox, spec.oy, z + spec.oz);
+      treeTransform.rotation.set(...spec.rot);
+      treeTransform.scale.set(spec.sx, spec.sy, spec.sz);
+      treeTransform.updateMatrix();
+      const matrix = treeTransform.matrix.clone();
+      crownInstances.setMatrixAt(cIdx + offset, matrix);
+      crownInstances.setColorAt(cIdx + offset, crownColors[spec.tone]);
+      return matrix;
+    });
+
+    let dynamic: { body: THREE.Group; trunk: THREE.Mesh; crowns: THREE.Mesh[] } | undefined;
+    let faded = false;
+    function ensureDynamic() {
+      if (dynamic) return dynamic;
+      const body = new THREE.Group();
+      body.position.set(x, 0, z);
+      flora.add(body);
+      const trunk = mesh(body, trunkGeometry, wood, 0, height * .5, 0);
+      trunk.scale.set(1, height, 1);
+      trunk.visible = false;
+      const parts = crownSpecs.map(spec => {
+        const part = mesh(body, crownGeometry, solidCrowns[spec.tone], spec.ox, spec.oy, spec.oz);
+        part.scale.set(spec.sx, spec.sy, spec.sz);
+        part.rotation.set(...spec.rot);
+        part.visible = false;
+        return part;
+      });
+      return (dynamic = { body, trunk, crowns: parts });
+    }
+
+    const prop = breakables.register(
+      { x, z, halfX: .24, halfZ: .24 },
+      height + radius,
+      impact => {
+        faded = false;
+        trunkInstances.setMatrixAt(tIdx, zeroMatrix);
+        trunkInstances.instanceMatrix.needsUpdate = true;
+        for (let offset = 0; offset < 3; offset += 1) crownInstances.setMatrixAt(cIdx + offset, zeroMatrix);
+        crownInstances.instanceMatrix.needsUpdate = true;
+        const d = ensureDynamic();
+        d.body.quaternion.identity();
+        d.trunk.visible = true;
+        d.crowns.forEach((part, offset) => {
+          part.material = solidCrowns[crownSpecs[offset].tone];
+          part.visible = true;
+        });
+        breakables.tip(d.body, impact);
+      },
+      () => {
+        faded = false;
+        if (dynamic) {
+          dynamic.body.quaternion.identity();
+          dynamic.trunk.visible = false;
+          for (const part of dynamic.crowns) part.visible = false;
+        }
+        trunkInstances.setMatrixAt(tIdx, trunkMatrix);
+        trunkInstances.instanceMatrix.needsUpdate = true;
+        for (let offset = 0; offset < 3; offset += 1) crownInstances.setMatrixAt(cIdx + offset, crownMatrices[offset]);
+        crownInstances.instanceMatrix.needsUpdate = true;
+      },
+    );
+    prop.resistance = 11;
+    trees.push({
+      x, z, crownY: height + .7, radius, prop,
+      setFaded(obscures) {
+        if (faded === obscures) return;
+        faded = obscures;
+        if (obscures) {
+          const d = ensureDynamic();
+          for (let offset = 0; offset < 3; offset += 1) {
+            crownInstances.setMatrixAt(cIdx + offset, zeroMatrix);
+            d.crowns[offset].material = fadedCrowns[crownSpecs[offset].tone];
+            d.crowns[offset].visible = true;
+          }
+          crownInstances.instanceMatrix.needsUpdate = true;
+        } else {
+          if (dynamic) for (const part of dynamic.crowns) part.visible = false;
+          if (!prop.broken) {
+            for (let offset = 0; offset < 3; offset += 1) crownInstances.setMatrixAt(cIdx + offset, crownMatrices[offset]);
+            crownInstances.instanceMatrix.needsUpdate = true;
+          }
+        }
+      },
+    });
+  }
+  trunkInstances.count = trunkCount;
+  crownInstances.count = crownCount;
+  flora.add(trunkInstances, crownInstances);
+
+  const rockGroup = new THREE.Group();
+  flora.add(rockGroup);
   for (let count = 0; count < 145; count += 1) {
     const randomX = (random() - .5) * islandRadius.x * 2.14;
     const randomZ = (random() - .5) * islandRadius.z * 2.14;
     if (!onIsland(randomX, randomZ) || onIsland(randomX, randomZ, 3.7)) continue;
     const scale = .19 + random() * 1.21;
     const material = count % 3 ? rocks : pale;
-    const rock = mesh(flora, rockGeometry, material, randomX, scale * .27 - .25, randomZ);
+    const rock = mesh(rockGroup, rockGeometry, material, randomX, scale * .27 - .25, randomZ);
     rock.scale.set(scale, scale * .58, scale * .87);
     rock.rotation.set(random(), random() * 6.3, random());
     buildings.push({ x: randomX, z: randomZ, halfX: scale*.8, halfZ: scale*.78 });
   }
+  batch(rockGroup);
 
   const patches = 142;
   const petals = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(.12, 0), clay('#ffffff'), patches * 5);
@@ -238,10 +373,13 @@ function addPark(parent: THREE.Group, breakables: ReturnType<typeof createBreaka
       diffuseColor.rgb += .42*smoothstep(.91,1.,r+.024*wave);
     `);
   };
+  const padMat = clay('#7a9f6d');
+  const lotusMat = clay('#e8a898');
+  const lotusGeo = new THREE.IcosahedronGeometry(.156, 0);
   for (const [x, z] of [[-.7, .9], [1, 1.1], [1.9, -.6], [-1.8, -.8]]) {
-    const pad = cylinder(pondGroup, clay('#7a9f6d'), .45, .035, x, .17, z, .45, 10);
+    const pad = cylinder(pondGroup, padMat, .45, .035, x, .17, z, .45, 10);
     pad.scale.z = .75;
-    mesh(pondGroup, new THREE.IcosahedronGeometry(.156, 0), clay('#e8a898'), x, .27, z);
+    mesh(pondGroup, lotusGeo, lotusMat, x, .27, z);
   }
   for (const [x, z, angle] of [[8.35, 8.35, .1], [-12.9, 2.1, .9], [3.5, 27.5, -.37]]) {
     if (nearStation(x,z,1.3)) continue;
@@ -277,12 +415,14 @@ function addPark(parent: THREE.Group, breakables: ReturnType<typeof createBreaka
     placeIslandProp(imported, 'lantern', parent, breakables, point, monument.angle);
   }
 
+  const plantMat = clay('#6c9f70');
+  const plantGeo = new THREE.IcosahedronGeometry(.42, 1);
   for (const { x, z } of [
     plazaPoint(-5.4, 5.1), plazaPoint(5.4, 5.1),
     { x: 10.7, z: 8.1 }, { x: -25, z: 10.3 }, { x: 26, z: -1.4 }, { x: .4, z: -26.9 },
   ]) {
     if (nearStation(x,z,.6)) continue;
-    const plant = mesh(parent, new THREE.IcosahedronGeometry(.42, 1), clay('#6c9f70'), x, .67, z);
+    const plant = mesh(parent, plantGeo, plantMat, x, .67, z);
     plant.scale.y = 1.3;
     breakables.add({ x, z, halfX: .5, halfZ: .5 }, 1.2, [
       cylinder(parent, clayRed, .4, .44, x, .24, z, .51, 10),
@@ -335,9 +475,8 @@ export function createWorld(scene: THREE.Scene, imported: THREE.Group | undefine
 
   const breakables = createBreakables(scene);
   const buildings: Footprint[] = createLandmarks(island);
-  const fadeHill = addHillside(island);
-  buildings.push({ ...plazaPoint(0,-.5), angle: monument.angle, halfX: 7.6, halfZ: 3.35 },
-    { x: pond.x, z: pond.z, halfX: pond.radiusX, halfZ: pond.radiusZ });
+  addLettering(island, breakables);
+  buildings.push({ x: pond.x, z: pond.z, halfX: pond.radiusX, halfZ: pond.radiusZ });
   addCrates(island, breakables);
   const phase = addPark(island, breakables, imported);
   const trees = decorate(island, buildings, breakables, imported);
@@ -365,25 +504,18 @@ export function createWorld(scene: THREE.Scene, imported: THREE.Group | undefine
       grass.reset();
     },
     update(time: number, nearest: number, car: Point & { height: number; heading: number }, cameraOffset: THREE.Vector3) {
-      fadeHill(car.x, car.z);
       phase.value = waterMaterial.uniforms.time.value = time;
       grass.update(time, car);
       const distance = Math.hypot(cameraOffset.x, cameraOffset.z);
       const slope = cameraOffset.y / distance;
-      for (const { x, z, crowns, crownY, radius, prop } of trees) {
+      for (const { x, z, crownY, radius, prop, setFaded } of trees) {
         const dx = x - car.x;
         const dz = z - car.z;
         const forward = (dx * cameraOffset.x + dz * cameraOffset.z) / distance;
         const side = (dx * cameraOffset.z - dz * cameraOffset.x) / distance;
         const rayHeight = .86 + car.height + forward * slope;
         const obscuresCar = !prop.broken && forward > 0 && Math.abs(side) < radius + 1.45 && Math.abs(rayHeight - crownY) < radius * 1.65;
-        for (const crown of crowns) {
-          if (crown.material.transparent === obscuresCar) continue;
-          crown.material.transparent = obscuresCar;
-          crown.material.opacity = obscuresCar ? .31 : 1;
-          crown.material.depthWrite = !obscuresCar;
-          crown.material.needsUpdate = true;
-        }
+        setFaded(obscuresCar);
       }
       rings.forEach(({marker,fill}, index) => {
         const distance = Math.hypot(car.x-marker.position.x, car.z-marker.position.z);

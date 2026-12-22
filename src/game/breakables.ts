@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { nearStation, onIsland, randomGenerator, type Breakable, type Footprint, type Impact } from './layout';
-import { box, clay } from './models';
+import { batch, box, clay } from './models';
 
 interface Fragment {
   body: THREE.Group;
@@ -45,16 +45,24 @@ export function createBreakables(scene: THREE.Scene) {
     return prop;
   }
 
-  function add(footprint: Footprint, height: number, pieces: readonly THREE.Mesh[], kind: 'tree' | 'tip' | 'fragile' = 'tip') {
+  function add(
+    footprint: Footprint, height: number, pieces: readonly THREE.Mesh[],
+    kind: 'tree' | 'tip' | 'fragile' | 'fixedFragile' = 'tip', intact?: THREE.Group,
+  ) {
     const body = new THREE.Group();
     body.position.set(footprint.x,0,footprint.z);
     scene.add(body);
-    for (const part of pieces) body.attach(part);
+    for (const part of pieces) {
+      body.attach(part);
+      if (intact) part.visible = false;
+    }
+    if (intact) body.attach(intact);
     const setVisible = (visible: boolean) => {
-      for (const part of pieces) part.visible = visible;
+      if (intact) intact.visible = visible;
+      else for (const part of pieces) part.visible = visible;
     };
     const prop = register(footprint, height, ({ directionX, directionZ, speed }) => {
-      if (kind !== 'fragile') {
+      if (kind === 'tree' || kind === 'tip') {
         falling.push({ body, axis: new THREE.Vector3(directionZ,0,-directionX), angle: 0, rate: 1 + speed*.18 });
         return;
       }
@@ -186,7 +194,11 @@ export function createBreakables(scene: THREE.Scene) {
     for (const rebuild of restore) rebuild();
   }
 
-  return { props, add, register, update, reset };
+  function tip(body: THREE.Group, { directionX, directionZ, speed }: Impact) {
+    falling.push({ body, axis: new THREE.Vector3(directionZ, 0, -directionX), angle: 0, rate: 1 + speed * .18 });
+  }
+
+  return { props, add, register, tip, update, reset, get active() { return falling.length > 0 || moving.length > 0; } };
 }
 
 export function addCrates(parent: THREE.Group, breakables: ReturnType<typeof createBreakables>) {
@@ -215,6 +227,9 @@ export function addCrates(parent: THREE.Group, breakables: ReturnType<typeof cre
         pieces.push(box(crate, frame, .15, .98, .15, corner * .53, .49, side * .53, .024));
       }
     }
-    breakables.add({ x, z, halfX: .61, halfZ: .61, angle }, 1, pieces, 'fragile');
+    const intact = crate.clone();
+    parent.add(intact);
+    batch(intact);
+    breakables.add({ x, z, halfX: .61, halfZ: .61, angle }, 1, pieces, 'fragile', intact);
   }
 }

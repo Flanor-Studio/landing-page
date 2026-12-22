@@ -49,11 +49,13 @@ export function createDust(scene: THREE.Scene) {
       accumulator = 0;
     },
     update(dt: number, state: { x: number; z: number; heading: number; speed: number; braking: boolean; height: number }, active: boolean) {
+      let dirty = false;
       for (let index = 0; index < count; index += 1) {
         if (life[index] <= 0) continue;
         life[index] = Math.max(0, life[index] - dt * .91);
         positions[index * 3 + 1] += dt * .53;
         positions[index * 3] -= dt * .19;
+        dirty = true;
       }
       if (active && Math.abs(state.speed) > 2 && state.height < .12) {
         accumulator += dt * (11 + Math.abs(state.speed) * 1.8 + (state.braking ? 19 : 0));
@@ -69,10 +71,13 @@ export function createDust(scene: THREE.Scene) {
           life[cursor] = .6 + Math.random() * .4;
           cursor = (cursor + 1) % count;
           accumulator -= 1;
+          dirty = true;
         }
       }
-      xyz.needsUpdate = true;
-      ages.needsUpdate = true;
+      if (dirty) {
+        xyz.needsUpdate = true;
+        ages.needsUpdate = true;
+      }
     },
   };
 }

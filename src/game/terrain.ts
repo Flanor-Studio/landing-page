@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { nearStation, tireContact, islandRadius, nearRoad, onIsland, randomGenerator, type Footprint, type Point } from './layout';
+import { nearStation, tireContact, islandRadius, roads, paths, plazaWalk, onIsland, randomGenerator, type Footprint, type Point } from './layout';
 import { IslandMaterial } from './materials';
 
 export function terrain(base: string, flecks: string[], paved = false) {
@@ -31,11 +31,15 @@ export function terrain(base: string, flecks: string[], paved = false) {
   for (let index = 0; index < details; index += 1) {
     const size = paved ? 1 + random() * 6 : .45 + random() * 2.1;
     context.fillStyle = paved ? (index % 4 ? '#a6462942' : '#ffd69977') : flecks[index % flecks.length];
-    context.save();
-    context.translate(random() * 256, random() * 256);
-    context.rotate(paved ? random() * Math.PI : 0);
-    context.fillRect(0, 0, size, size * .64);
-    context.restore();
+    if (paved) {
+      context.save();
+      context.translate(random() * 256, random() * 256);
+      context.rotate(random() * Math.PI);
+      context.fillRect(0, 0, size, size * .64);
+      context.restore();
+    } else {
+      context.fillRect(random() * 256, random() * 256, size, size * .64);
+    }
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -69,6 +73,61 @@ export function addGrass(parent: THREE.Group, obstacles: readonly Footprint[], o
   const colors = ['#a4ac60', '#558346', '#c4b771', '#9ca752', '#467744'].map(value => new THREE.Color(value));
   const transform = new THREE.Object3D();
   const tint = new THREE.Color();
+  // Spatial grid avoids O(samples * (roadPoints + obstacles)) during startup.
+  const gridCell = 4;
+  const gridMinX = -islandRadius.x - 4;
+  const gridMinZ = -islandRadius.z - 4;
+  const gridCols = Math.ceil((islandRadius.x * 2 + 8) / gridCell);
+  const gridRows = Math.ceil((islandRadius.z * 2 + 8) / gridCell);
+  const roadBuckets: Point[][] = Array.from({ length: gridCols * gridRows }, () => []);
+  const obstacleBuckets: Footprint[][] = Array.from({ length: gridCols * gridRows }, () => []);
+  const cellIndex = (x: number, z: number) => {
+    const col = Math.floor((x - gridMinX) / gridCell);
+    const row = Math.floor((z - gridMinZ) / gridCell);
+    return col >= 0 && col < gridCols && row >= 0 && row < gridRows ? row * gridCols + col : -1;
+  };
+  for (const route of [...roads.map(r => r.points), plazaWalk, ...paths]) {
+    for (const pt of route) {
+      const idx = cellIndex(pt.x, pt.z);
+      if (idx >= 0) roadBuckets[idx].push(pt);
+    }
+  }
+  for (const item of obstacles) {
+    const c0 = Math.max(0, Math.floor((item.x - item.halfX - .28 - gridMinX) / gridCell));
+    const c1 = Math.min(gridCols - 1, Math.floor((item.x + item.halfX + .28 - gridMinX) / gridCell));
+    const r0 = Math.max(0, Math.floor((item.z - item.halfZ - .28 - gridMinZ) / gridCell));
+    const r1 = Math.min(gridRows - 1, Math.floor((item.z + item.halfZ + .28 - gridMinZ) / gridCell));
+    for (let r = r0; r <= r1; r += 1) {
+      for (let c = c0; c <= c1; c += 1) obstacleBuckets[r * gridCols + c].push(item);
+    }
+  }
+  function nearRoadFast(x: number, z: number, distance: number) {
+    const sq = distance * distance;
+    const col = Math.floor((x - gridMinX) / gridCell);
+    const row = Math.floor((z - gridMinZ) / gridCell);
+    const r0 = Math.max(0, row - 1), r1 = Math.min(gridRows - 1, row + 1);
+    const c0 = Math.max(0, col - 1), c1 = Math.min(gridCols - 1, col + 1);
+    for (let r = r0; r <= r1; r += 1) {
+      for (let c = c0; c <= c1; c += 1) {
+        const bucket = roadBuckets[r * gridCols + c];
+        for (let i = 0; i < bucket.length; i += 1) {
+          const p = bucket[i];
+          if ((p.x - x) ** 2 + (p.z - z) ** 2 < sq) return true;
+        }
+      }
+    }
+    return false;
+  }
+  function hitsObstacle(x: number, z: number) {
+    const idx = cellIndex(x, z);
+    if (idx < 0) return false;
+    const bucket = obstacleBuckets[idx];
+    for (let i = 0; i < bucket.length; i += 1) {
+      const item = bucket[i];
+      if (Math.abs(x - item.x) < item.halfX + .28 && Math.abs(z - item.z) < item.halfZ + .28) return true;
+    }
+    return false;
+  }
   let count = 0;
 
   for (let sample = 0; sample < attempts; sample += 1) {
@@ -77,8 +136,8 @@ export function addGrass(parent: THREE.Group, obstacles: readonly Footprint[], o
     const z = bank ? bank[1] + (random() - .5) * 4.7 : (random() - .5) * islandRadius.z * 2;
     const field = .5 + .25 * Math.sin(x * .65 + z * .31) + .25 * Math.sin(z * .62 - x * .14);
     const roadEdge = 2.66 + field * .65;
-    if (nearStation(x,z,.25) || field < .16 || !onIsland(x, z, 4.4) || nearRoad(x, z, roadEdge) || openingClear(x, z)) continue;
-    if (obstacles.some(item => Math.abs(x - item.x) < item.halfX + .28 && Math.abs(z - item.z) < item.halfZ + .28)) continue;
+    if (nearStation(x,z,.25) || field < .16 || !onIsland(x, z, 4.4) || nearRoadFast(x, z, roadEdge) || openingClear(x, z)) continue;
+    if (hitsObstacle(x, z)) continue;
     const height = (.25 + random() * .47) * (.76 + field * .46);
     transform.position.set(x, -.024, z);
     transform.rotation.set(0, random() * Math.PI * 2, (random() - .5) * .25);

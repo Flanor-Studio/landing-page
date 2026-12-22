@@ -61,7 +61,9 @@ export function createInterface(stage: HTMLElement, actions: Actions) {
     panel.setAttribute('aria-label', destination.name);
     for (const card of panel.querySelectorAll<HTMLElement>('[data-project-card]')) {
       card.hidden = card.dataset.projectCard !== destination.id;
-      if (card.hidden) card.querySelector('video')?.pause();
+      const video = card.querySelector<HTMLVideoElement>('video');
+      if (card.hidden) video?.pause();
+      else if (video?.dataset.poster && !video.poster) video.poster = video.dataset.poster;
     }
     open('project');
   }
@@ -69,7 +71,7 @@ export function createInterface(stage: HTMLElement, actions: Actions) {
   for (const dialog of Object.values(panels)) {
     dialog.addEventListener('close', () => {
       if (dialog.open) return;
-      dialog.querySelector('video')?.pause();
+      for (const video of dialog.querySelectorAll('video')) video.pause();
       if (active === dialog) active = undefined;
     });
     dialog.addEventListener('click', event => {

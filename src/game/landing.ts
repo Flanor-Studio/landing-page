@@ -9,6 +9,9 @@ export async function initializeLanding(stage: HTMLElement) {
     island = undefined;
     stage.dataset.world = 'unavailable';
     error.hidden = false;
+    for (const video of document.querySelectorAll<HTMLVideoElement>('.fallback video[data-poster]')) {
+      if (!video.poster) video.poster = video.dataset.poster!;
+    }
   }
 
   try {

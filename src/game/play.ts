@@ -51,7 +51,7 @@ export async function mountIsland(stage: HTMLElement, view: ReturnType<typeof cr
       view.updateMap(driving.state);
       mapTime = 0;
     }
-    game.draw(dt, time, driving.state, station ? stations.indexOf(station) : -1, reduced.matches, redraw);
+    game.draw(dt, time, driving.state, station ? stations.indexOf(station) : -1, reduced.matches, redraw, redraw || idleTime < 2 || game.shadowsDirty());
     if (redraw || idleTime < 2) view.updateLabels(game.project);
     redraw = false;
   }

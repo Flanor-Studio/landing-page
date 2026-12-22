@@ -64,7 +64,7 @@ const digits = new Intl.NumberFormat('fa-IR');
           {stations.map(({ destination }, index) => (
             <button class="station-label" aria-label={destination.name} type="button" data-station={index}
               style={`--station-color: ${destination.color}`} aria-haspopup="dialog">
-              <img src={destination.icon} alt="" width="28" height="28" />
+              <img src={destination.icon} alt="" width="28" height="28" loading="lazy" decoding="async" />
               {destination.name}
             </button>
           ))}
@@ -141,7 +141,7 @@ const digits = new Intl.NumberFormat('fa-IR');
             <button class="atlas-pin" type="button" data-travel={index}
               style={`--station-color: ${destination.color}; left: ${left}%; top: ${top}%`}
               aria-label={`رفتن به ${destination.name}`} title={destination.name}>
-              <img src={destination.icon} alt="" width="32" height="32" />
+              <img src={destination.icon} alt="" width="32" height="32" loading="lazy" decoding="async" />
             </button>
           );
         })}
@@ -188,7 +188,7 @@ const digits = new Intl.NumberFormat('fa-IR');
       <div class="panel-list catalog-list">
         {stations.map(({ destination: project }, index) => (
           <button type="button" data-station={index} style={`--station-color: ${project.color}`}>
-            <img src={project.icon} width="44" height="44" alt="" />
+            <img src={project.icon} width="44" height="44" alt="" loading="lazy" decoding="async" />
             <span><strong>{project.name}</strong><small>{'inviteUrl' in project ? 'پیوستن به انجمن فلانور' : project.stop}</small></span>
             <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M12 3 6 9l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           </button>

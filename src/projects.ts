@@ -31,6 +31,7 @@ export const projects = [
     bazaarUrl: 'https://cafebazaar.ir/app/org.pazelit.android',
     myketUrl: 'https://myket.ir/app/org.pazelit.android',
     aparatId: 'naov25z',
+    teaser: { video: `${base}media/pazelit.mp4`, poster: `${base}media/pazelit.webp` },
   },
   {
     id: 'kif-koochooloo',
@@ -43,6 +44,7 @@ export const projects = [
     bazaarUrl: 'https://cafebazaar.ir/app/com.kifkoochooloo.game',
     myketUrl: 'https://myket.ir/app/com.kifkoochooloo.game',
     aparatId: 'pxbrcdc',
+    teaser: { video: `${base}media/kif-koochooloo.mp4`, poster: `${base}media/kif-koochooloo.webp` },
   },
   {
     id: 'lajvardineh',

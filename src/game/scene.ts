@@ -13,6 +13,8 @@ export function createScene(canvas: HTMLCanvasElement, props: THREE.Group | unde
   renderer.toneMappingExposure = 1.13;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#234856');
@@ -69,7 +71,7 @@ export function createScene(canvas: HTMLCanvasElement, props: THREE.Group | unde
     setProjection();
   }
 
-  function draw(dt: number, time: number, pose: VehiclePose, nearest: number, reduceMotion: boolean, snap = false) {
+  function draw(dt: number, time: number, pose: VehiclePose, nearest: number, reduceMotion: boolean, snap = false, updateShadows = true) {
     const lead = reduceMotion ? 0 : pose.speed * .13;
     target.set(pose.x + Math.sin(pose.heading) * lead, 0, pose.z + Math.cos(pose.heading) * lead);
     target.x -= .86;
@@ -99,6 +101,7 @@ export function createScene(canvas: HTMLCanvasElement, props: THREE.Group | unde
     world.breakables.update(dt, reduceMotion);
     world.update(reduceMotion ? 0 : time, nearest, pose, cameraOffset);
     dust.update(dt, pose, !reduceMotion);
+    if (updateShadows) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
   }
 
@@ -118,6 +121,7 @@ export function createScene(canvas: HTMLCanvasElement, props: THREE.Group | unde
     props: world.breakables.props,
     resetEffects: dust.reset,
     restoreScenery: world.reset,
+    shadowsDirty: () => world.breakables.active,
     dispose: () => renderer.dispose(),
   };
 }
