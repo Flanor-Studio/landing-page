@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { onIsland, randomGenerator, type Breakable, type Footprint, type Impact } from './layout';
+import { nearStation, onIsland, randomGenerator, type Breakable, type Footprint, type Impact } from './layout';
 import { box, clay } from './models';
 
 interface Fragment {
@@ -14,6 +14,7 @@ export function createBreakables(scene: THREE.Scene) {
   const debris = new THREE.Group();
   scene.add(debris);
   const props: Breakable[] = [];
+  const falling: { body: THREE.Group; axis: THREE.Vector3; angle: number; rate: number }[] = [];
   const moving: Fragment[] = [];
   const restore: (() => void)[] = [];
   const random = randomGenerator(125);
@@ -44,11 +45,19 @@ export function createBreakables(scene: THREE.Scene) {
     return prop;
   }
 
-  function add(footprint: Footprint, height: number, pieces: readonly THREE.Mesh[], intact: readonly THREE.Object3D[] = pieces) {
+  function add(footprint: Footprint, height: number, pieces: readonly THREE.Mesh[], kind: 'tree' | 'tip' | 'fragile' = 'tip') {
+    const body = new THREE.Group();
+    body.position.set(footprint.x,0,footprint.z);
+    scene.add(body);
+    for (const part of pieces) body.attach(part);
     const setVisible = (visible: boolean) => {
-      for (const part of intact) part.visible = visible;
+      for (const part of pieces) part.visible = visible;
     };
-    return register(footprint, height, ({ directionX, directionZ, speed }) => {
+    const prop = register(footprint, height, ({ directionX, directionZ, speed }) => {
+      if (kind !== 'fragile') {
+        falling.push({ body, axis: new THREE.Vector3(directionZ,0,-directionX), angle: 0, rate: 1 + speed*.18 });
+        return;
+      }
       setVisible(false);
       for (const piece of pieces) {
         if (!piece.geometry.boundingBox) piece.geometry.computeBoundingBox();
@@ -68,9 +77,10 @@ export function createBreakables(scene: THREE.Scene) {
         body.add(fragment);
         debris.add(body);
 
-        const sideOffset = (body.position.x - footprint.x) * directionZ - (body.position.z - footprint.z) * directionX;
+        const sideOffset = (body.position.x - prop.x) * directionZ - (body.position.z - prop.z) * directionX;
         const spread = (random() - .5) * 4.2 + sideOffset * .55;
         const force = 1.7 + speed * .22 + random() * 1.8;
+        if (moving.length >= 48) moving.shift()!.body.removeFromParent();
         moving.push({
           body,
           halfSize: halfSize.multiply(scale),
@@ -83,10 +93,55 @@ export function createBreakables(scene: THREE.Scene) {
           age: 0,
         });
       }
-    }, () => setVisible(true));
+    }, () => {
+      setVisible(true);
+      body.position.set(footprint.x,0,footprint.z);
+      body.quaternion.identity();
+      Object.assign(prop, footprint);
+    });
+    if (kind === 'tree') prop.resistance = 11;
+    if (kind === 'fragile') {
+      let vx = 0, vz = 0;
+      const smash = prop.smash;
+      prop.smash = impact => {
+        if (impact.speed >= 7) return smash(impact);
+        vx = impact.directionX * impact.speed * 1.3;
+        vz = impact.directionZ * impact.speed * 1.3;
+      };
+      prop.slide = dt => {
+        if (Math.abs(vx)+Math.abs(vz) < .01) return;
+        const x = prop.x + vx*dt, z = prop.z + vz*dt;
+        if (!onIsland(x,z,1) || nearStation(x,z,1)) {
+          vx = vz = 0;
+          return;
+        }
+        prop.x = x;
+        prop.z = z;
+        vx *= Math.exp(-4*dt);
+        vz *= Math.exp(-4*dt);
+        body.position.set(prop.x,0,prop.z);
+      };
+      restore.push(() => {
+        vx = vz = 0;
+        prop.x = body.position.x = footprint.x;
+        prop.z = body.position.z = footprint.z;
+      });
+    }
+    return prop;
   }
 
   function update(dt: number, reduceMotion: boolean) {
+    for (let i = falling.length-1; i>=0; i--) {
+      const item = falling[i];
+      item.rate += 9*Math.sin(item.angle)*dt;
+      item.angle += item.rate*dt;
+      if (reduceMotion || item.angle >= Math.PI/2) {
+        item.angle = Math.PI/2;
+        item.rate *= -.16;
+        if (reduceMotion || Math.abs(item.rate)<.22) falling.splice(i,1);
+      }
+      item.body.quaternion.setFromAxisAngle(item.axis,item.angle);
+    }
     for (let index = moving.length - 1; index >= 0; index -= 1) {
       const fragment = moving[index];
       const { body, halfSize, velocity, spin } = fragment;
@@ -126,6 +181,7 @@ export function createBreakables(scene: THREE.Scene) {
 
   function reset() {
     moving.length = 0;
+    falling.length = 0;
     debris.clear();
     for (const rebuild of restore) rebuild();
   }
@@ -138,6 +194,7 @@ export function addCrates(parent: THREE.Group, breakables: ReturnType<typeof cre
   const slat = clay('#e89e59');
   const frame = clay('#975144');
   for (const [x, z, angle] of [[-12.35, 5.4, .23], [9, 12, -.28], [-24.5, 3.2, -.38], [8.2, -15.5, .18], [25.8, 1.3, .42]]) {
+    if (nearStation(x,z,1)) continue;
     const crate = new THREE.Group();
     crate.position.set(x, .027, z);
     crate.rotation.y = angle;
@@ -158,6 +215,6 @@ export function addCrates(parent: THREE.Group, breakables: ReturnType<typeof cre
         pieces.push(box(crate, frame, .15, .98, .15, corner * .53, .49, side * .53, .024));
       }
     }
-    breakables.add({ x, z, halfX: .61, halfZ: .61, angle }, 1, pieces);
+    breakables.add({ x, z, halfX: .61, halfZ: .61, angle }, 1, pieces, 'fragile');
   }
 }

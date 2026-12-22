@@ -8,7 +8,7 @@ import propsUrl from '../assets/island-props.glb?url';
 import fontUrl from '../assets/vazirmatn.woff2?url';
 
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
-const description = 'با یک پیکان در جزیرهٔ فلانور رانندگی کنید و بازی‌های استودیو را پیدا کنید.';
+const description = 'با یک پژو پارس در جزیرهٔ فلانور رانندگی کنید و بازی‌های استودیو را پیدا کنید.';
 const digits = new Intl.NumberFormat('fa-IR');
 ---
 
@@ -62,7 +62,7 @@ const digits = new Intl.NumberFormat('fa-IR');
 
         <div class="station-labels" data-stations hidden>
           {stations.map(({ destination }, index) => (
-            <button class="station-label" type="button" data-station={index}
+            <button class="station-label" aria-label={destination.name} type="button" data-station={index}
               style={`--station-color: ${destination.color}`} aria-haspopup="dialog">
               <img src={destination.icon} alt="" width="28" height="28" />
               {destination.name}
@@ -80,7 +80,7 @@ const digits = new Intl.NumberFormat('fa-IR');
           </button>
 
           <div class="nearby" data-nearby hidden>
-            <button class="drive-start" type="button" data-visit><span data-nearby-label></span><kbd>E</kbd></button>
+            <button class="drive-start" type="button" data-visit><span class="key-copy">برای</span><span data-nearby-label></span><span class="key-copy">، کلید</span><kbd>E</kbd><span class="key-copy">را بزن</span></button>
           </div>
 
           <div class="drive-hud">
@@ -148,7 +148,7 @@ const digits = new Intl.NumberFormat('fa-IR');
       </div>
       <div class="map-key" hidden data-map-key>
         <span class="map-key-player">موقعیت شما</span>
-        <span class="map-key-plaza">میدان استودیو</span>
+        <span class="map-key-plaza">کوه استودیو</span>
       </div>
       <div class="panel-list map-stops">
         {stations.map(({ destination }, index) => (
@@ -161,7 +161,7 @@ const digits = new Intl.NumberFormat('fa-IR');
 
     <dialog class="panel" data-panel="guide" aria-labelledby="guide-title">
       <header class="panel-head">
-        <div><h2 id="guide-title">راهنمای رانندگی</h2><p>با پیکان از میان درخت‌ها، جعبه‌ها و وسایل جزیره بگذر. برای بازدید، کنار ساختمان‌ها توقف کن.</p></div>
+        <div><h2 id="guide-title">راهنمای رانندگی</h2><p>با پژو پارس از میان درخت‌ها، جعبه‌ها و وسایل جزیره بگذر. برای بازدید، وارد حلقهٔ رنگی شو و کلید E یا دکمهٔ بازدید را بزن.</p></div>
         <form method="dialog"><button class="close-button" aria-label="بستن" autofocus>×</button></form>
       </header>
       <dl class="controls-list">

@@ -166,25 +166,39 @@ export function createInterface(stage: HTMLElement, actions: Actions) {
   function updateLabels(project: (x: number, y: number, z: number) => Point2) {
     const { clientWidth, clientHeight } = stage;
     const top = header.offsetTop + header.offsetHeight + 12;
+    const used: { x:number; y:number; width:number; height:number }[] = [];
     labels.forEach((label, index) => {
       const station = stations[index];
       const { x, y } = project(station.buildingX, station.labelY, station.buildingZ);
-      const visible = x > 75 && x < clientWidth - 75 && y > top && y < clientHeight - 135;
+      const visible = x > 75 && x < clientWidth - 75 && y > top+44 && y < clientHeight - 145;
       label.toggleAttribute('data-offscreen', !visible);
-      if (!label.offsetWidth) return;
-      if (visible) {
-        const baseline = Math.max(y, top + label.offsetHeight);
-        label.style.transform = `translate3d(${Math.round(x)}px, ${Math.round(baseline)}px,0) translate(-50%,-100%)`;
-        return;
+      const width = label.offsetWidth, height = label.offsetHeight;
+      if (!width) return;
+      const left = width/2 + 8, right = clientWidth-left;
+      const low = top + height/2, high = Math.max(low, clientHeight - 145 - height/2);
+      let cx = Math.max(left, Math.min(right, x));
+      let cy = Math.max(low, Math.min(high, y - height/2));
+      const fits = (a:number,b:number) => used.every(r =>
+        Math.abs(a-r.x) >= (r.width+width)/2+6 || Math.abs(b-r.y) >= (r.height+height)/2+6);
+      if (!fits(cx,cy)) {
+        const slots = [];
+        for (let a=left; a<=right; a+=width+8) {
+          for (let b=low; b<=high; b+=height+8) {
+            if (fits(a,b)) slots.push({a,b,d:Math.hypot(cx-a,cy-b)});
+          }
+        }
+        const best = slots.sort((a,b)=>a.d-b.d)[0];
+        if (!best) {
+          label.style.visibility = 'hidden';
+          return;
+        }
+        cx = best.a;
+        cy = best.b;
       }
-
-      const halfWidth = label.offsetWidth / 2;
-      const halfHeight = label.offsetHeight / 2;
-      const edgeX = Math.max(halfWidth + 8, Math.min(clientWidth - halfWidth - 8, x));
-      const edgeY = Math.max(top + halfHeight, Math.min(clientHeight - 135 - halfHeight, y));
-      const angle = Math.atan2(y - edgeY, x - edgeX);
-      label.style.setProperty('--arrow-angle', `${angle}rad`);
-      label.style.transform = `translate3d(${Math.round(edgeX)}px, ${Math.round(edgeY)}px,0) translate(-50%,-50%)`;
+      label.style.visibility = '';
+      used.push({x:cx,y:cy,width,height});
+      label.style.setProperty('--arrow-angle', `${Math.atan2(y-cy,x-cx)}rad`);
+      label.style.transform = `translate3d(${Math.round(cx)}px, ${Math.round(cy)}px,0) translate(-50%,-50%)`;
     });
   }
 

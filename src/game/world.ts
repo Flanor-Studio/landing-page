@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { addCrates, createBreakables } from './breakables';
 import {
-  coast, islandRadius, isInPlaza, loop, mainStreet, monument, nearRoad, onIsland, paths, plazaOutline, plazaPoint, plazaWalk,
+  coast, islandRadius, isInPlaza, roads, visitRadius, nearStation, monument, nearRoad, onIsland, paths, plazaOutline, plazaPoint, plazaWalk,
   pond, randomGenerator, stations, type Footprint, type Point,
 } from './layout';
 import { createLandmarks } from './landmarks';
 import { placeIslandProp } from './island-props';
-import { box, clay, cylinder, mesh } from './models';
-import { addPlazaSign } from './plaza';
+import { box, clay, gloss, cylinder, mesh } from './models';
+import { addHillside } from './plaza';
 import { addGrass, terrain } from './terrain';
 
 function planarUV(geometry: THREE.BufferGeometry) {
@@ -110,15 +110,16 @@ function ocean() {
 }
 
 function decorate(
-  parent: THREE.Group, buildings: readonly Footprint[], breakables: ReturnType<typeof createBreakables>,
+  parent: THREE.Group, buildings: Footprint[], breakables: ReturnType<typeof createBreakables>,
   imported: THREE.Group | undefined,
 ) {
   const random = randomGenerator(17);
   const flora = new THREE.Group();
   parent.add(flora);
-  const pale = clay('#f8ccda');
-  const wood = clay('#aa6b57');
-  const rocks = clay('#c799b4');
+  const pale = clay('#c3ae91');
+  const wood = terrain('#804e37',['#552f20aa','#d89a6888']);
+  wood.map!.repeat.set(.55, 3);
+  const rocks = terrain('#90847b',['#c4bab180','#50494090']);
   const rockGeometry = new THREE.IcosahedronGeometry(1, 0);
   const crowns = ['#588f78', '#80a35e', '#4e8c85', '#bcad61', '#d99683'];
   const crownGeometry = new THREE.IcosahedronGeometry(1, 1);
@@ -127,10 +128,13 @@ function decorate(
     [8.1, -12.2], [9.7, -8.9], [12.25, -9.9], [24.2, 4.4], [23.2, 8.2], [29, -14], [33, 1], [30, 11],
     [12, -26], [-7, -28], [-26, -17], [-27, -10], [-14, -26], [-30, -2], [-29, 14], [-25, 18],
     [-19, 21], [-16, 26], [-4.8, 23.25], [2.4, 23.8], [16, 24], [22, 18], [15, 9], [-16, 1], [-13, -10],
+    [-34,13],[-37,10],[-30,-6],[-33,-9],[-21,-32],[-17,-32],[-6,-36],[11,-33],
+    [17,-29],[31,16],[26,21],[21,26],[17,30],[5,30],[-7,29],[-19,29],[-23,25],
     [7.9, -.45], [12.7, 1.65, 2.7], [11, 10], [-7.4, 13.1],
   ] as const;
   const trees = [];
   for (const [index, [x, z, cherryAngle]] of treePositions.entries()) {
+    if (!onIsland(x,z,4) || nearStation(x,z,2) || nearRoad(x,z,3) || isInPlaza(x,z)) continue;
     const height = 1.1 + random() * .96;
     const radius = 1.05 + random() * .47;
     const stretch = 1.08 + random() * .28;
@@ -150,8 +154,10 @@ function decorate(
     main.rotation.set(...rotation);
     const branch = mesh(flora, crownGeometry, clay(crowns[(tone + 1) % crowns.length]), x + radius * .6, height + .17, z + radius * .28);
     branch.scale.setScalar(radius * .61);
-    const prop = breakables.add({ x, z, halfX: .24, halfZ: .24 }, height + radius, [stump, trunk, main, branch]);
-    trees.push({ x, z, crowns: [main, branch], crownY: main.position.y, radius, prop });
+    const tuft = mesh(flora, crownGeometry, clay(crowns[tone]), x-radius*.52, height+.96, z-radius*.26);
+    tuft.scale.set(radius*.59,radius*.84,radius*.64);
+    const prop = breakables.add({ x, z, halfX: .24, halfZ: .24 }, height + radius, [stump, trunk, main, branch, tuft], 'tree');
+    trees.push({ x, z, crowns: [main, branch, tuft], crownY: main.position.y, radius, prop });
   }
 
   for (let count = 0; count < 145; count += 1) {
@@ -163,14 +169,7 @@ function decorate(
     const rock = mesh(flora, rockGeometry, material, randomX, scale * .27 - .25, randomZ);
     rock.scale.set(scale, scale * .58, scale * .87);
     rock.rotation.set(random(), random() * 6.3, random());
-    const shards = [-1, 0, 1].map(side => {
-      const shard = mesh(flora, rockGeometry, material, randomX + side * scale * .32, scale * .18, randomZ);
-      shard.scale.setScalar(scale * .34);
-      shard.rotation.copy(rock.rotation);
-      shard.visible = false;
-      return shard;
-    });
-    breakables.add({ x: randomX, z: randomZ, halfX: scale * .75, halfZ: scale * .71 }, scale * .8, shards, [rock]);
+    buildings.push({ x: randomX, z: randomZ, halfX: scale*.8, halfZ: scale*.78 });
   }
 
   const patches = 142;
@@ -187,26 +186,25 @@ function decorate(
   for (let index = 0; index < patches; index += 1) {
     const x = (random() - .5) * islandRadius.x * 2;
     const z = (random() - .5) * islandRadius.x * 2;
-    if (!onIsland(x, z, 2) || nearRoad(x, z, 3.5) || isInPlaza(x, z) || scenery.some(item => Math.hypot(x - item.x, z - item.z) < 3.3)) continue;
+    if (nearStation(x,z,1.5) || !onIsland(x, z, 2) || nearRoad(x, z, 3.5) || isInPlaza(x, z) || scenery.some(item => Math.hypot(x - item.x, z - item.z) < 3.3)) continue;
     const color = flowerColors[index % flowerColors.length];
-    const first = flowerIndex;
-    const matrices: THREE.Matrix4[] = [];
     for (let petal = 0; petal < 5; petal += 1) {
       transform.position.set(x + (random() - .5) * 1.85, .33 + random() * .17, z + (random() - .5) * 1.85);
       transform.rotation.set(random() * .42, random() * 6.28, random() * .42);
       transform.scale.setScalar(.48 + random() * .55);
       transform.updateMatrix();
-      matrices.push(transform.matrix.clone());
+      const matrix = transform.matrix.clone();
+      const instance = flowerIndex;
+      function setCrushed(damaged: boolean) {
+        petals.setMatrixAt(instance, damaged ? crushed.multiplyMatrices(flat, matrix) : matrix);
+        petals.instanceMatrix.needsUpdate = true;
+      }
+      const flower = breakables.register({ x: transform.position.x, z: transform.position.z, halfX: .12, halfZ: .12 },
+        .18, () => setCrushed(true), () => setCrushed(false));
+      flower.soft = true;
       petals.setMatrixAt(flowerIndex, transform.matrix);
       petals.setColorAt(flowerIndex++, color);
     }
-    function setCrushed(damaged: boolean) {
-      matrices.forEach((matrix, index) => {
-        petals.setMatrixAt(first + index, damaged ? crushed.multiplyMatrices(flat, matrix) : matrix);
-      });
-      petals.instanceMatrix.needsUpdate = true;
-    }
-    breakables.register({ x, z, halfX: .92, halfZ: .92 }, .55, () => setCrushed(true), () => setCrushed(false));
   }
   petals.count = flowerIndex;
   parent.add(petals);
@@ -215,35 +213,38 @@ function decorate(
 
 function addPark(parent: THREE.Group, breakables: ReturnType<typeof createBreakables>, imported: THREE.Group | undefined) {
   const stone = clay('#dbc4a1');
-  const clayRed = clay('#c76e50');
+  const clayRed = gloss('#c76e50');
   const cream = clay('#fff2ce');
   const wood = clay('#966f57');
-  const metal = clay('#3f5d57');
+  const metal = gloss('#3f5d57');
 
   const pondGroup = new THREE.Group();
   pondGroup.position.set(pond.x, .035, pond.z);
   parent.add(pondGroup);
   const basin = cylinder(pondGroup, stone, pond.radiusX, .18, 0, .025, 0, pond.radiusX, 40);
   basin.scale.z = pond.radiusZ / pond.radiusX;
-  const pool = cylinder(pondGroup, clay('#65adab'), pond.radiusX - .27, .055, 0, .132, 0, pond.radiusX - .27, 40);
+  const pool = cylinder(pondGroup, gloss('#45a4ab'), pond.radiusX - .27, .055, 0, .132, 0, pond.radiusX - .27, 40);
   pool.scale.z = (pond.radiusZ - .27) / (pond.radiusX - .27);
-  const pondPieces: THREE.Mesh[] = [];
+  const phase = { value: 0 };
+  pool.material.onBeforeCompile = shader => {
+    shader.uniforms.phase = phase;
+    shader.vertexShader = 'varying vec2 basin;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n basin = position.xz / 3.38;');
+    shader.fragmentShader = 'uniform float phase; varying vec2 basin;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
+      #include <color_fragment>
+      float r = length(basin);
+      float wave = sin(r*43. - phase*1.8 + sin(basin.x*12.));
+      diffuseColor.rgb *= .56 + .58*r + .07*wave;
+      diffuseColor.rgb += .42*smoothstep(.91,1.,r+.024*wave);
+    `);
+  };
   for (const [x, z] of [[-.7, .9], [1, 1.1], [1.9, -.6], [-1.8, -.8]]) {
     const pad = cylinder(pondGroup, clay('#7a9f6d'), .45, .035, x, .17, z, .45, 10);
     pad.scale.z = .75;
-    pondPieces.push(pad, mesh(pondGroup, new THREE.IcosahedronGeometry(.156, 0), clay('#e8a898'), x, .27, z));
+    mesh(pondGroup, new THREE.IcosahedronGeometry(.156, 0), clay('#e8a898'), x, .27, z);
   }
-  for (let index = 0; index < 10; index += 1) {
-    const angle = index / 10 * Math.PI * 2;
-    const chunk = box(pondGroup, stone, .95, .21, .48,
-      Math.cos(angle) * (pond.radiusX - .2), .11, Math.sin(angle) * (pond.radiusZ - .2), .065);
-    chunk.rotation.y = -angle + Math.PI / 2;
-    chunk.visible = false;
-    pondPieces.push(chunk);
-  }
-  breakables.add({ x: pond.x, z: pond.z, halfX: pond.radiusX, halfZ: pond.radiusZ }, .35, pondPieces, [pondGroup]);
-
-  for (const [x, z, angle] of [[8.35, 8.35, .1], [-12.9, 2.1, .9], [4.5, 24.5, -.37]]) {
+  for (const [x, z, angle] of [[8.35, 8.35, .1], [-12.9, 2.1, .9], [3.5, 27.5, -.37]]) {
+    if (nearStation(x,z,1.3)) continue;
     if (placeIslandProp(imported, 'bench', parent, breakables, { x, z }, angle)) continue;
     const bench = new THREE.Group();
     bench.position.set(x, 0, z);
@@ -260,7 +261,8 @@ function addPark(parent: THREE.Group, breakables: ReturnType<typeof createBreaka
     ]);
   }
 
-  for (const [x, z] of [[-13.4, 3.7], [7.15, -4.15], [14.4, -1.8], [14, 21], [-7.7, 22.7], [-20.4, -12.6], [-12, -21.6]]) {
+  for (const [x, z] of [[-13.4, 3.7], [8.25, -4.15], [14.4, -1.8], [17, 23], [-7.7, 19.1], [-20.4, -12.6], [-12, -21.6]]) {
+    if (nearStation(x,z,1.3)) continue;
     if (placeIslandProp(imported, 'streetlight', parent, breakables, { x, z })) continue;
     breakables.add({ x, z, halfX: .21, halfZ: .21 }, 2.57, [
       cylinder(parent, metal, .095, 2.3, x, 1.15, z, .075, 8),
@@ -276,17 +278,19 @@ function addPark(parent: THREE.Group, breakables: ReturnType<typeof createBreaka
   }
 
   for (const { x, z } of [
-    plazaPoint(-6.7, 1.48), plazaPoint(6.7, 1.48),
+    plazaPoint(-5.4, 5.1), plazaPoint(5.4, 5.1),
     { x: 10.7, z: 8.1 }, { x: -25, z: 10.3 }, { x: 26, z: -1.4 }, { x: .4, z: -26.9 },
   ]) {
+    if (nearStation(x,z,.6)) continue;
     const plant = mesh(parent, new THREE.IcosahedronGeometry(.42, 1), clay('#6c9f70'), x, .67, z);
     plant.scale.y = 1.3;
     breakables.add({ x, z, halfX: .5, halfZ: .5 }, 1.2, [
       cylinder(parent, clayRed, .4, .44, x, .24, z, .51, 10),
       cylinder(parent, stone, .5, .08, x, .46, z, .51, 10),
       plant,
-    ]);
+    ], 'fragile');
   }
+  return phase;
 }
 
 export function createWorld(scene: THREE.Scene, imported: THREE.Group | undefined) {
@@ -294,10 +298,10 @@ export function createWorld(scene: THREE.Scene, imported: THREE.Group | undefine
   const { water, material: waterMaterial } = ocean();
   scene.add(water, island);
 
-  const meadow = terrain('#8d9b57', ['#a2ad6b82', '#657d564d', '#c0ae645c']);
+  const meadow = terrain('#719855', ['#a2ad6b82', '#657d564d', '#c0ae645c']);
   const beach = terrain('#dec194', ['#f4d3a189', '#b99c7b6b', '#fae4bc56']);
   const edge = terrain('#927c72', ['#bd937877', '#685d6757', '#d1a18055']);
-  const street = terrain('#bf8e73', ['#c69478', '#c29075', '#c99b80', '#c38e74', '#c6957e'], true);
+  const street = terrain('#987e72', ['#ad9483', '#af9685', '#b29988', '#b09786', '#ad9280'], true);
   const shoulder = terrain('#d5b08a', ['#f1ceaa80', '#ad87654a', '#e6bb9062']);
   const plazaTiles = terrain('#deccaa', ['#e1cfae', '#dccaab', '#e7d5b6', '#d7c4a4', '#e1cfb1'], true);
   const plazaTrim = clay('#75948a');
@@ -309,11 +313,10 @@ export function createWorld(scene: THREE.Scene, imported: THREE.Group | undefine
   ground(island, coast, .875, -.025, meadow);
 
   paths.forEach((path, index) => stripe(island, path, 1.85, .006 + .0004 * index, shoulder));
-  stripe(island, loop, 5.8, .004, shoulder, 0, true);
-  stripe(island, mainStreet, 5.45, .005, shoulder);
-  stripe(island, loop, 4.95, .013, street, 0, true);
-  stripe(island, mainStreet, 4.64, .017, street);
-
+  roads.forEach(({points,width},index) => {
+    stripe(island, points, width+.84, .009+index*.001, shoulder, 0, index===0);
+    stripe(island, points, width, .013+index*.001, street, 0, index===0);
+  });
   stripe(island, plazaWalk, 2.8, .016, plazaTiles);
   ground(island, plazaOutline(), 1, .023, plazaTiles);
   const border = plazaOutline(.26);
@@ -331,20 +334,27 @@ export function createWorld(scene: THREE.Scene, imported: THREE.Group | undefine
   }), 1, .028, plazaTrim);
 
   const breakables = createBreakables(scene);
-  const buildings = createLandmarks(island);
-  addPlazaSign(island, breakables);
+  const buildings: Footprint[] = createLandmarks(island);
+  const fadeHill = addHillside(island);
+  buildings.push({ ...plazaPoint(0,-.5), angle: monument.angle, halfX: 7.6, halfZ: 3.35 },
+    { x: pond.x, z: pond.z, halfX: pond.radiusX, halfZ: pond.radiusZ });
   addCrates(island, breakables);
-  addPark(island, breakables, imported);
+  const phase = addPark(island, breakables, imported);
   const trees = decorate(island, buildings, breakables, imported);
   const grass = addGrass(island, [...buildings, ...breakables.props], isInPlaza);
 
   const rings = stations.map(({ x, z, destination }) => {
-    const material = new THREE.MeshBasicMaterial({ color: destination.color, transparent: true, opacity: .68, side: THREE.DoubleSide, depthWrite: false });
-    const marker = new THREE.Mesh(new THREE.RingGeometry(2.23, 2.34, 58), material);
+    const material = new THREE.MeshBasicMaterial({ color: destination.color, toneMapped: false, transparent: true, opacity: .68, side: THREE.DoubleSide, depthWrite: false });
+    const marker = new THREE.Mesh(new THREE.RingGeometry(visitRadius-.19, visitRadius, 80), material);
+    const rim = new THREE.Mesh(new THREE.RingGeometry(visitRadius-.26,visitRadius-.19,80),
+      new THREE.MeshBasicMaterial({color:'#fff9d7',toneMapped:false}));
+    marker.add(rim);
     marker.rotation.x = -Math.PI / 2;
     marker.position.set(x, .037, z);
+    const fill = new THREE.Mesh(new THREE.CircleGeometry(visitRadius-.26,80),material.clone());
+    marker.add(fill);
     island.add(marker);
-    return marker;
+    return {marker,fill};
   });
 
   return {
@@ -355,7 +365,8 @@ export function createWorld(scene: THREE.Scene, imported: THREE.Group | undefine
       grass.reset();
     },
     update(time: number, nearest: number, car: Point & { height: number; heading: number }, cameraOffset: THREE.Vector3) {
-      waterMaterial.uniforms.time.value = time;
+      fadeHill(car.x, car.z);
+      phase.value = waterMaterial.uniforms.time.value = time;
       grass.update(time, car);
       const distance = Math.hypot(cameraOffset.x, cameraOffset.z);
       const slope = cameraOffset.y / distance;
@@ -365,7 +376,7 @@ export function createWorld(scene: THREE.Scene, imported: THREE.Group | undefine
         const forward = (dx * cameraOffset.x + dz * cameraOffset.z) / distance;
         const side = (dx * cameraOffset.z - dz * cameraOffset.x) / distance;
         const rayHeight = .86 + car.height + forward * slope;
-        const obscuresCar = !prop.broken && forward > 0 && Math.abs(side) < radius + .34 && Math.abs(rayHeight - crownY) < radius * 1.14;
+        const obscuresCar = !prop.broken && forward > 0 && Math.abs(side) < radius + 1.45 && Math.abs(rayHeight - crownY) < radius * 1.65;
         for (const crown of crowns) {
           if (crown.material.transparent === obscuresCar) continue;
           crown.material.transparent = obscuresCar;
@@ -374,10 +385,11 @@ export function createWorld(scene: THREE.Scene, imported: THREE.Group | undefine
           crown.material.needsUpdate = true;
         }
       }
-      rings.forEach((ring, index) => {
-        const active = nearest === index;
-        ring.material.opacity = active ? 1 : .68;
-        ring.scale.setScalar(active ? 1 + Math.sin(time * 4) * .043 : 1);
+      rings.forEach(({marker,fill}, index) => {
+        const distance = Math.hypot(car.x-marker.position.x, car.z-marker.position.z);
+        const approach = THREE.MathUtils.clamp((12-distance)/(12-visitRadius),0,1);
+        marker.material.opacity = .86 + .14*approach;
+        fill.material.opacity = .13 + approach*(.09 + .04*Math.sin(time*4)) + (nearest===index ? .09 : 0);
       });
     },
   };

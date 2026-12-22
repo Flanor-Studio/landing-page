@@ -1,19 +1,21 @@
 import * as THREE from 'three';
 import { SVGLoader } from 'three/addons/loaders/SVGLoader.js';
 import discordIcon from '../assets/discord.svg?raw';
+import { terrain } from './terrain';
 import { stations } from './layout';
-import { box, clay, cylinder, mesh } from './models';
+import { batch, box, clay, gloss, cylinder, mesh } from './models';
 
 const cream = clay('#fff0cd');
 const stone = clay('#b98c66');
-const glass = clay('#325957');
+const glass = gloss('#325957');
 const dark = clay('#273f40');
-const peach = clay('#f2ad70');
-const gold = clay('#f2b74d');
-const coral = clay('#dc6655');
+const peach = terrain('#f2ad70',['#eaa97888','#fff7d433']);
+const gold = gloss('#f2b74d');
+const coral = terrain('#dc6655',['#aa463544','#fff2cd22']);
 const rust = clay('#a64e40');
-const green = clay('#528d74');
-const teal = clay('#338982');
+const green = terrain('#528d74',['#3c715599','#adc79155']);
+green.map!.repeat.set(2, .24);
+const teal = gloss('#079f9c', 28);
 const blue = clay('#388991');
 const cobalt = clay('#37628b');
 const lilac = clay('#8b80ac');
@@ -94,6 +96,12 @@ function tile(parent: THREE.Group) {
     box(parent, cream, .22, .25, 4.65, side * 3.32, .34, -.28, .03);
   }
   box(parent, cobalt, 6.94, .36, 5.22, 0, 3.62, -.32, .12);
+  for (const side of [-1,1]) {
+    for (let i=0;i<7;i++) {
+      box(parent,cream,.06,.47,.47,side*3.37,2.89,i*.63-2.14,0).rotation.x = Math.PI/4;
+      box(parent,cobalt,.08,.36,.36,side*3.37,2.89,i*.63-2.14,0);
+    }
+  }
   const domeProfile = [[0, 0], [2.3, 0], [2.34, .37], [2.2, .82], [1.84, 1.27], [1.3, 1.75], [.63, 2.18], [0, 2.44]];
   mesh(parent, new THREE.LatheGeometry(domeProfile.map(([x, y]) => new THREE.Vector2(x, y)), 24), teal, 0, 3.79, -.35);
   cylinder(parent, cream, 2.28, .15, 0, 3.9, -.35, 2.3, 24);
@@ -113,6 +121,8 @@ function tile(parent: THREE.Group) {
     for (const x of [-2.82, -2.15, 2.15, 2.82]) {
       const diamond = box(parent, row % 2 ? cobalt : cream, .32, .32, .075, x, .76 + row * .66, 2.22, .008);
       diamond.rotation.z = Math.PI / 4;
+      box(parent, teal, .3, .3, .075, x, .76 + row * .66, 2.23, 0);
+      box(parent, gold, .14, .14, .04, x, .76 + row * .66, 2.28, 0).rotation.z = Math.PI/4;
     }
   }
 }
@@ -121,7 +131,7 @@ function discord(parent: THREE.Group) {
   const blurple = clay('#5865f2');
   const indigo = clay('#363569');
   const trim = clay('#aaaaff');
-  const window = clay('#395681');
+  const window = gloss('#395681');
   const light = new THREE.MeshStandardMaterial({ color: '#fffaff', emissive: '#d6faff', emissiveIntensity: .65 });
   box(parent, indigo, 8.6, .36, 6.4, 0, .16, 0, .17);
   box(parent, trim, 8.35, .16, 6.15, 0, .38, 0, .08);
@@ -165,7 +175,7 @@ export function createLandmarks(parent: THREE.Group) {
   const landmarks = {
     pazelit: { build: puzzle, rotation: Math.PI / 2, halfX: 2.85, halfZ: 3.5 },
     'kif-koochooloo': { build: bag, rotation: 0, halfX: 3.5, halfZ: 2.85 },
-    lajvardineh: { build: tile, rotation: -Math.PI / 5, halfX: 3.56, halfZ: 3.55 },
+    lajvardineh: { build: tile, rotation: -.29, angle: -.29, halfX: 3.56, halfZ: 3.55 },
     discord: { build: discord, rotation: .52, halfX: 4.3, halfZ: 3.2, angle: .52 },
   };
   return stations.map(station => {
@@ -175,6 +185,7 @@ export function createLandmarks(parent: THREE.Group) {
     group.position.set(station.buildingX, .016, station.buildingZ);
     parent.add(group);
     build(group);
+    batch(group);
     return {
       x: station.buildingX,
       z: station.buildingZ,

@@ -2,7 +2,7 @@ import { CatmullRomCurve3, Vector3 } from 'three';
 import { stations } from './stations';
 export { spawn, stations, type Station } from './stations';
 
-export const islandRadius = { x: 42, z: 40 };
+export const islandRadius = { x: 48, z: 46 };
 
 export interface Point {
   x: number;
@@ -24,6 +24,9 @@ export interface Impact {
 export interface Breakable extends Footprint {
   height: number;
   broken: boolean;
+  soft?: boolean;
+  resistance?: number;
+  slide?(dt: number): void;
   smash(impact: Impact): void;
 }
 
@@ -38,18 +41,30 @@ export function ribbon(points: readonly (readonly [number, number])[], closed = 
 }
 
 export const loop = ribbon([
-  [-21, 7], [-22, -4], [-16, -15], [-7, -20], [4, -22],
-  [14, -17], [21, -4], [21, 6], [16, 14], [7, 20],
-  [-3, 21], [-12, 18], [-17, 14],
-], true, 170);
+  [-25, 7], [-26, -5], [-19, -18], [-8, -24], [4, -26],
+  [17, -20], [25, -4], [24, 7], [18, 17], [8, 23],
+  [-3, 24], [-14, 21], [-20, 16],
+], true, 200);
 
-export const mainStreet = ribbon([[-3, 21], [0, 12.8], [1, 6.9], [3.85, -.5], [4.35, -7], [2.5, -14], [4, -22]], false, 80);
-
-export const paths = [
-  ...stations.map(({ x, z, buildingX, buildingZ }) =>
-    ribbon([[x, z], [(x + buildingX) / 2, (z + buildingZ) / 2], [buildingX, buildingZ]], false, 14)),
-  ribbon([[7, 20], [10, 25], [6, 30], [-3, 31], [-10, 27], [-12, 18]], false, 55),
+export const coastalRoad = ribbon([[8, 23], [13, 30], [7, 36], [-4, 37], [-14, 32], [-14, 21]], false, 80);
+export const mainStreet = ribbon([[-3, 24], [0, 12.8], [1, 6.9], [3.85, -.5], [4.35, -7], [2.5, -14], [4, -26]], false, 100);
+export const roads = [
+  { points: loop, width: 4.95 },
+  { points: mainStreet, width: 4.64 },
+  { points: coastalRoad, width: 4.4 },
 ];
+export const visitRadius = 4.5;
+export const vehicle = { halfX: .89, halfZ: 2.25, axle: 1.335, track: .74, tire: .31 };
+export function tireContact(dx: number, dz: number, sine: number, cosine: number) {
+  return Math.abs(Math.abs(dx * cosine - dz * sine) - vehicle.track) <= vehicle.tire
+    && Math.abs(Math.abs(dx * sine + dz * cosine) - vehicle.axle) <= vehicle.tire;
+}
+
+export const nearStation = (x: number, z: number, margin = 0) =>
+  stations.some(s => Math.hypot(x - s.x, z - s.z) <= visitRadius + margin);
+
+export const paths = stations.map(({ x, z, buildingX, buildingZ }) =>
+  ribbon([[x, z], [(x + buildingX) / 2, (z + buildingZ) / 2], [buildingX, buildingZ]], false, 14));
 
 export const monument = { x: -6.4, z: -4.9, angle: Math.atan(.5) };
 export const pond = { x: 9.1, z: 4.7, radiusX: 3.65, radiusZ: 2.85 };
@@ -102,7 +117,7 @@ export function onIsland(x: number, z: number, margin = 0): boolean {
 
 export function nearRoad(x: number, z: number, distance: number) {
   const squared = distance * distance;
-  return [loop, mainStreet, plazaWalk, ...paths].some(road => road.some(point => (point.x - x) ** 2 + (point.z - z) ** 2 < squared));
+  return [loop, mainStreet, coastalRoad, plazaWalk, ...paths].some(road => road.some(point => (point.x - x) ** 2 + (point.z - z) ** 2 < squared));
 }
 
 export function randomGenerator(seed: number) {

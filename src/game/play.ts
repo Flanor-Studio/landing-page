@@ -3,7 +3,7 @@ import { createDriving } from './driving';
 import type { createInterface } from './interface';
 import { loadIslandProps } from './island-props';
 import { drawMap } from './map';
-import { stations, type Station } from './layout';
+import { stations, visitRadius, type Station } from './layout';
 import { createScene } from './scene';
 
 export async function mountIsland(stage: HTMLElement, view: ReturnType<typeof createInterface>, showFallback: () => void) {
@@ -37,7 +37,7 @@ export async function mountIsland(stage: HTMLElement, view: ReturnType<typeof cr
 
   function updateStation() {
     const { x, z } = driving.state;
-    station = stations.find(item => Math.hypot(item.x - x, item.z - z) < 4);
+    station = stations.find(item => Math.hypot(item.x - x, item.z - z) <= visitRadius);
     view.setStation(station);
   }
 
@@ -68,7 +68,7 @@ export async function mountIsland(stage: HTMLElement, view: ReturnType<typeof cr
     if (idleTime >= 2 && !redraw && elapsed < 1000 / 24) return;
     const dt = last ? Math.min(.055, elapsed / 1000) : 0;
     last = timestamp;
-    if (redraw || driving.state.speed || driving.state.height) idleTime = 0;
+    if (redraw || driving.state.speed || driving.state.lateral || driving.state.height) idleTime = 0;
     else idleTime += dt;
     drawFrame(dt);
   }
@@ -152,7 +152,7 @@ export async function mountIsland(stage: HTMLElement, view: ReturnType<typeof cr
     },
     pauseInput() {
       controls.clear();
-      driving.state.speed = 0;
+      driving.state.lateral = driving.state.speed = 0;
       view.setSpeed(0);
     },
   };

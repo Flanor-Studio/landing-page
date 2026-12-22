@@ -1,4 +1,4 @@
-import { onIsland, spawn, type Breakable, type Footprint } from './layout';
+import { tireContact, vehicle, roads, isInPlaza, onIsland, spawn, type Breakable, type Footprint } from './layout';
 
 export interface DriveInput {
   throttle: number;
@@ -10,94 +10,149 @@ export interface DriveInput {
 
 const emptyInput: DriveInput = { throttle: 0, steering: 0, brake: false, boost: false, jump: false };
 
+const tick = 1 / 120;
+const surfaces = {
+  paved: { grip: 12, drag: 4 },
+  grass: { grip: 6, drag: 7 },
+  sand: { grip: 3, drag: 10 },
+};
+
+function surface(x: number, z: number) {
+  if (
+    isInPlaza(x, z) ||
+    roads.some(({ points, width }) => points.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 <= width ** 2 / 4))
+  )
+    return surfaces.paved;
+  return onIsland(x, z, 2.8) ? surfaces.grass : surfaces.sand;
+}
+
 export function createDriving(buildings: readonly Footprint[], props: readonly Breakable[]) {
-  const state = { ...spawn, speed: 0, steer: 0, height: 0, braking: false };
-  let verticalSpeed = 0;
+  const initial = { speed: 0, lateral: 0, steer: 0, height: 0, braking: false, compression: 0, pitch: 0, roll: 0 };
+  const state = { ...spawn, ...initial };
+  let vertical = 0,
+    spring = 0,
+    pending = 0;
   let jumpHeld = false;
 
-  function intersects(x: number, z: number, obstacle: Footprint) {
-    const dx = x - obstacle.x;
-    const dz = z - obstacle.z;
-    const reach = 2.4 + obstacle.halfX + obstacle.halfZ;
-    if (Math.abs(dx) > reach || Math.abs(dz) > reach) return false;
-
-    const angle = obstacle.angle ?? 0;
-    const sine = Math.sin(state.heading - angle);
-    const cosine = Math.cos(state.heading - angle);
-    const offsetX = dx * Math.cos(angle) - dz * Math.sin(angle);
-    const offsetZ = dx * Math.sin(angle) + dz * Math.cos(angle);
-    const halfWidth = .97;
-    const halfLength = 2.18;
-    return Math.abs(offsetX) < obstacle.halfX + halfWidth * Math.abs(cosine) + halfLength * Math.abs(sine)
-      && Math.abs(offsetZ) < obstacle.halfZ + halfWidth * Math.abs(sine) + halfLength * Math.abs(cosine)
-      && Math.abs(offsetX * cosine - offsetZ * sine) < halfWidth + obstacle.halfX * Math.abs(cosine) + obstacle.halfZ * Math.abs(sine)
-      && Math.abs(offsetX * sine + offsetZ * cosine) < halfLength + obstacle.halfX * Math.abs(sine) + obstacle.halfZ * Math.abs(cosine);
-  }
-
-  const free = (x: number, z: number) => onIsland(x, z, 1.9) && buildings.every(building => !intersects(x, z, building));
-
-  function move(x: number, z: number) {
-    if (!free(x, z)) return false;
-    const speed = Math.abs(state.speed);
-    const direction = Math.sign(state.speed) || 1;
-    for (const prop of props) {
-      if (prop.broken || state.height >= prop.height || !intersects(x, z, prop)) continue;
-      prop.smash({
-        directionX: Math.sin(state.heading) * direction,
-        directionZ: Math.cos(state.heading) * direction,
-        speed,
-      });
-    }
-    state.x = x;
-    state.z = z;
-    return true;
-  }
-
-  function step(dt: number, input = emptyInput): void {
-    const { throttle, steering, brake, boost, jump } = input;
-    const maxSpeed = boost ? 25 : 17;
-    state.steer += (steering - state.steer) * (1 - Math.exp(-dt * 10));
-    state.braking = brake || (throttle !== 0 && Math.abs(state.speed) > .4 && Math.sign(state.speed) !== throttle);
-    if (state.braking || throttle === 0) {
-      const deceleration = state.braking ? 29 : 6.8;
-      state.speed = Math.sign(state.speed) * Math.max(0, Math.abs(state.speed) - deceleration * dt);
-    } else {
-      const acceleration = throttle < 0 ? 11 : boost ? 23 : 16;
-      const forwardLimit = Math.max(maxSpeed, state.speed - dt * 9);
-      state.speed = Math.max(-8, Math.min(forwardLimit, state.speed + throttle * acceleration * dt));
-    }
-
-    if (jump && !jumpHeld && state.height === 0) verticalSpeed = 6.8;
-    jumpHeld = jump;
-    if (state.height > 0 || verticalSpeed > 0) {
-      state.height = Math.max(0, state.height + verticalSpeed * dt);
-      verticalSpeed = state.height > 0 ? verticalSpeed - 19 * dt : 0;
-    }
-
-    const initialHeading = state.heading;
-    state.heading += state.steer * state.speed * dt * .235 * (1 - Math.min(Math.abs(state.speed) / 48, .45));
-    if (!free(state.x, state.z)) state.heading = initialHeading;
-    const travel = state.speed * dt;
-    const steps = Math.max(1, Math.ceil(Math.abs(travel) / .2));
-    const dx = Math.sin(state.heading) * travel / steps;
-    const dz = Math.cos(state.heading) * travel / steps;
-    for (let index = 0; index < steps; index += 1) {
-      if (!move(state.x + dx, state.z + dz)) {
-        const x = state.x + dx;
-        const z = state.z + dz;
-        move(x, state.z);
-        move(state.x, z);
-        state.speed *= .46;
-        break;
+  // Minimum translation along either rectangle's axes gives the contact normal.
+  function contact(item: Footprint, sin: number, cos: number) {
+    const dx = state.x - item.x,
+      dz = state.z - item.z;
+    if (Math.abs(dx) + Math.abs(dz) > 1.42 * (vehicle.halfZ + vehicle.halfX + item.halfX + item.halfZ)) return;
+    const s = Math.sin(item.angle ?? 0),
+      c = Math.cos(item.angle ?? 0);
+    let depth = Infinity,
+      nx = 0,
+      nz = 0;
+    for (const [x, z] of [
+      [c, -s],
+      [s, c],
+      [cos, -sin],
+      [sin, cos],
+    ]) {
+      const d = dx * x + dz * z;
+      const overlap =
+        vehicle.halfX * Math.abs(cos * x - sin * z) +
+        vehicle.halfZ * Math.abs(sin * x + cos * z) +
+        item.halfX * Math.abs(c * x - s * z) +
+        item.halfZ * Math.abs(s * x + c * z) -
+        Math.abs(d);
+      if (overlap <= 0) return;
+      if (overlap < depth) {
+        depth = overlap;
+        nx = d < 0 ? -x : x;
+        nz = d < 0 ? -z : z;
       }
+    }
+    return { depth, nx, nz };
+  }
+
+  function integrate({ throttle, steering, brake, boost, jump }: DriveInput) {
+    const { grip, drag } = surface(state.x, state.z);
+    const before = state.speed;
+    state.braking = brake || throttle * before < -0.2;
+    state.steer += (steering - state.steer) * 0.085;
+    if (jump && !jumpHeld && !state.height) vertical = 6.8;
+    jumpHeld = jump;
+    const grounded = !state.height && !vertical;
+    let turn = 0;
+    if (grounded) {
+      if (state.braking || !throttle) {
+        state.speed = Math.sign(before) * Math.max(0, Math.abs(before) - (state.braking ? 29 : drag) * tick);
+      } else {
+        const limit = (throttle < 0 ? 8 : boost ? 25 : 17) * (1 - (drag - 4) * 0.055);
+        const accel = (throttle < 0 ? 11 : boost ? 23 : 16) * (1 - (0.4 * Math.abs(before)) / limit);
+        state.speed =
+          throttle * Math.min(Math.max(limit, throttle * before - tick * drag), throttle * before + accel * tick);
+      }
+      turn = (state.steer * state.speed * tick * 0.26) / (1 + Math.abs(state.speed) * 0.072);
+      state.heading += turn;
+      state.lateral = (state.lateral - turn * state.speed) * Math.exp(-grip * tick);
+      if (Math.abs(state.lateral) < 0.001) state.lateral = 0;
+    } else {
+      vertical -= 19 * tick;
+      state.height = Math.max(0, state.height + vertical * tick);
+      if (!state.height) {
+        spring = -vertical * 0.42;
+        vertical = 0;
+      }
+    }
+    spring -= (240 * state.compression + 18 * spring) * tick;
+    state.compression += spring * tick;
+    const sin = Math.sin(state.heading),
+      cos = Math.cos(state.heading);
+    let vx = sin * state.speed + cos * state.lateral;
+    let vz = cos * state.speed - sin * state.lateral;
+    state.x += vx * tick;
+    state.z += vz * tick;
+    function resolve({ depth, nx, nz }: { depth: number; nx: number; nz: number }) {
+      state.x += nx * depth;
+      state.z += nz * depth;
+      const inward = Math.min(0, vx * nx + vz * nz);
+      vx -= inward * nx;
+      vz -= inward * nz;
+    }
+    if (!onIsland(state.x, state.z, vehicle.halfZ)) {
+      const length = Math.hypot(state.x, state.z);
+      resolve({ nx: -state.x / length, nz: -state.z / length, depth: 0.01 + Math.hypot(vx, vz) * tick });
+    }
+    for (const item of buildings) {
+      const hit = contact(item, sin, cos);
+      if (hit) resolve(hit);
+    }
+    for (const prop of props) {
+      if (prop.broken) continue;
+      prop.slide?.(tick);
+      if (state.height >= prop.height) continue;
+      if (prop.soft && !tireContact(prop.x - state.x, prop.z - state.z, sin, cos)) continue;
+      const hit = contact(prop, sin, cos);
+      if (!hit) continue;
+      const speed = Math.hypot(vx, vz);
+      if (speed < (prop.resistance ?? 0)) resolve(hit);
+      else if (speed > 0.01) prop.smash({ directionX: vx / speed, directionZ: vz / speed, speed });
+    }
+    state.speed = vx * sin + vz * cos;
+    state.lateral = vx * cos - vz * sin;
+    if (Math.abs(state.speed) < 0.0001) state.speed = 0;
+    if (Math.abs(state.lateral) < 0.0001) state.lateral = 0;
+    state.pitch += (Math.max(-0.065, Math.min(0.065, (before - state.speed) * 0.26)) - state.pitch) * 0.09;
+    state.roll += (state.lateral * -0.019 - state.roll) * 0.09;
+  }
+
+  function step(dt: number, input = emptyInput) {
+    pending += dt;
+    while (pending >= tick) {
+      integrate(input);
+      pending -= tick;
     }
   }
 
   function place(pose = spawn) {
-    Object.assign(state, pose, { speed: 0, steer: 0, height: 0, braking: false });
-    verticalSpeed = 0;
+    Object.assign(state, pose, initial);
+    vertical = spring = pending = 0;
     jumpHeld = false;
   }
-
   return { state, step, place };
 }
+
+export type VehiclePose = ReturnType<typeof createDriving>['state'];

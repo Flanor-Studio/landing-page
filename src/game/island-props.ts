@@ -70,6 +70,6 @@ export function placeIslandProp(
   parent.add(instance);
   const prop = breakables.add({
     ...point, angle, halfX: tree ? .37 : size.x / 2, halfZ: tree ? .37 : size.z / 2,
-  }, size.y, pieces);
+  }, size.y, pieces, tree ? 'tree' : 'tip');
   return { prop, crowns, crownY: size.y * .68, radius: Math.max(size.x, size.z) * .54 };
 }

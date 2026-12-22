@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { islandRadius, nearRoad, onIsland, randomGenerator, type Footprint, type Point } from './layout';
+import { nearStation, tireContact, islandRadius, nearRoad, onIsland, randomGenerator, type Footprint, type Point } from './layout';
 import { IslandMaterial } from './materials';
 
 export function terrain(base: string, flecks: string[], paved = false) {
@@ -54,9 +54,9 @@ export function addGrass(parent: THREE.Group, obstacles: readonly Footprint[], o
     -.04, .54, .026, .078, .56, .018, .12, 1, .082,
   ], 3));
   geometry.computeVertexNormals();
-  const attempts = 29000;
+  const attempts = 36000;
   const banks = [[-10.4, 5.6], [-10.8, -9.5], [-4.7, 13.1], [10.9, 15.7], [11.3, 8.7], [10.8, -5.5]];
-  const trackSize = 128;
+  const trackSize = 256;
   const trackSpan = islandRadius.x * 2;
   const cellSize = trackSpan / trackSize;
   const wear = new Uint8Array(trackSize * trackSize);
@@ -66,7 +66,7 @@ export function addGrass(parent: THREE.Group, obstacles: readonly Footprint[], o
   const material = new IslandMaterial({ side: THREE.DoubleSide }, { wind, tracks: { value: tracks }, span: { value: trackSpan } });
   const blades = new THREE.InstancedMesh(geometry, material, attempts);
   blades.receiveShadow = true;
-  const colors = ['#a4ac60', '#819451', '#c4b771', '#9ca752', '#788b55'].map(value => new THREE.Color(value));
+  const colors = ['#a4ac60', '#558346', '#c4b771', '#9ca752', '#467744'].map(value => new THREE.Color(value));
   const transform = new THREE.Object3D();
   const tint = new THREE.Color();
   let count = 0;
@@ -77,7 +77,7 @@ export function addGrass(parent: THREE.Group, obstacles: readonly Footprint[], o
     const z = bank ? bank[1] + (random() - .5) * 4.7 : (random() - .5) * islandRadius.z * 2;
     const field = .5 + .25 * Math.sin(x * .65 + z * .31) + .25 * Math.sin(z * .62 - x * .14);
     const roadEdge = 2.66 + field * .65;
-    if (field < .16 || !onIsland(x, z, 4.4) || nearRoad(x, z, roadEdge) || openingClear(x, z)) continue;
+    if (nearStation(x,z,.25) || field < .16 || !onIsland(x, z, 4.4) || nearRoad(x, z, roadEdge) || openingClear(x, z)) continue;
     if (obstacles.some(item => Math.abs(x - item.x) < item.halfX + .28 && Math.abs(z - item.z) < item.halfZ + .28)) continue;
     const height = (.25 + random() * .47) * (.76 + field * .46);
     transform.position.set(x, -.024, z);
@@ -101,13 +101,13 @@ export function addGrass(parent: THREE.Group, obstacles: readonly Footprint[], o
       const sine = Math.sin(car.heading);
       const cosine = Math.cos(car.heading);
       let changed = false;
-      for (let row = Math.max(0, Math.floor(centerZ - 5)); row < Math.min(trackSize, Math.ceil(centerZ + 5)); row += 1) {
+      for (let row = Math.max(0, Math.floor(centerZ - 7)); row < Math.min(trackSize, Math.ceil(centerZ + 7)); row += 1) {
         const dz = (row + .5 - centerZ) * cellSize;
-        for (let column = Math.max(0, Math.floor(centerX - 5)); column < Math.min(trackSize, Math.ceil(centerX + 5)); column += 1) {
+        for (let column = Math.max(0, Math.floor(centerX - 7)); column < Math.min(trackSize, Math.ceil(centerX + 7)); column += 1) {
           const index = row * trackSize + column;
           if (wear[index]) continue;
           const dx = (column + .5 - centerX) * cellSize;
-          if (Math.abs(dx * cosine - dz * sine) > 1 || Math.abs(dx * sine + dz * cosine) > 2.15) continue;
+          if (!tireContact(dx,dz,sine,cosine)) continue;
           wear[index] = 255;
           changed = true;
         }

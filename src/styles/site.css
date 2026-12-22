@@ -387,7 +387,7 @@ kbd {
 
 .nearby {
   position: absolute;
-  bottom: .5rem;
+  bottom: 24vh;
   left: 50%;
   width: max-content;
   max-width: calc(100vw - 2rem);
@@ -580,6 +580,7 @@ kbd {
 
 .panel-actions { margin-top: 1.13rem; }
 .project-panel { padding: 0; border-radius: 1.5rem; background: #162c38; }
+.project-panel > form { height: 3.9rem; }
 .project-panel .close-button {
   position: absolute;
   top: .8rem;
@@ -670,8 +671,14 @@ kbd {
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+.nearby .drive-start { gap: .24rem; padding: .52rem 1rem; box-shadow: 0 3px 0 #a77549, 0 5px 18px #10232d55; }
+.nearby kbd { margin-inline: .32rem; min-width: 2.25rem; min-height: 2.25rem; background: #173443; color: white; font-size: 1.35rem; }
+.hud-button:active, .reset-button:active, .station-label:active { background: #426259; }
+
 @media (max-width: 760px), (pointer: coarse) {
-  .station-label[data-offscreen] { display: none; }
+  .station-label[data-offscreen] { min-width: 0; padding: .32rem; font-size: 0; gap: .22rem; }
+  .station-label[data-offscreen] img { width: 1.4rem; height: 1.4rem; }
+  .nearby :is(kbd,.key-copy) { display: none; }
   .touch-utilities button { font-family: inherit; }
   .keyboard-hint, .mini-map { display: none; }
   .touch-controls { display: flex; }
@@ -713,6 +720,8 @@ kbd {
 
 @media (max-height: 520px) and (orientation: landscape) {
   .mini-map { width: 7.25rem; }
+  .nearby { position: fixed; bottom: max(1.25rem,env(safe-area-inset-bottom)); }
+  .station-label[data-offscreen] { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

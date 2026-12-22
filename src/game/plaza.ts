@@ -1,84 +1,92 @@
 import * as THREE from 'three';
 import outlines from './flanor-lettering.json';
-import type { createBreakables } from './breakables';
-import { monument } from './layout';
-import { box, clay, mesh } from './models';
+import { monument, randomGenerator } from './layout';
+import { batch, box, clay, mesh } from './models';
 
 type OutlineCommand = ['M' | 'L', number, number] | ['Q', number, number, number, number] | ['Z'];
 
-function extrudeLettering(contours: (string | number)[][][], width: number, height: number, depth: number) {
+function extrudeLettering(contours: (string | number)[][][]) {
   const path = new THREE.ShapePath();
   for (const contour of contours as OutlineCommand[][]) {
     for (const [op, a, b, c, d] of contour) {
       switch (op) {
-        case 'M': path.moveTo(a, b); break;
-        case 'L': path.lineTo(a, b); break;
-        case 'Q': path.quadraticCurveTo(a, b, c, d); break;
-        case 'Z': path.currentPath?.closePath(); break;
+        case 'M':
+          path.moveTo(a, b);
+          break;
+        case 'L':
+          path.lineTo(a, b);
+          break;
+        case 'Q':
+          path.quadraticCurveTo(a, b, c, d);
+          break;
+        case 'Z':
+          path.currentPath?.closePath();
+          break;
       }
     }
   }
 
-  const letters = path.toShapes().map(shape => new THREE.ExtrudeGeometry(shape, {
-    depth, bevelEnabled: false, curveSegments: 8,
-  }));
-  const bounds = new THREE.Box3();
-  for (const geometry of letters) {
-    geometry.computeBoundingBox();
-    bounds.union(geometry.boundingBox!);
-  }
-  const size = bounds.getSize(new THREE.Vector3());
-  const center = bounds.getCenter(new THREE.Vector3());
-  for (const geometry of letters) {
-    geometry.translate(-center.x, -bounds.min.y, 0);
-    geometry.scale(width / size.x, height / size.y, 1);
-  }
-  return letters;
+  return new THREE.ExtrudeGeometry(path.toShapes(), {
+    depth: 0.11,
+    bevelThickness: 0.008,
+    bevelSize: 0.005,
+    bevelSegments: 2,
+    curveSegments: 6,
+  });
 }
 
-export function addPlazaSign(island: THREE.Group, breakables: ReturnType<typeof createBreakables>) {
-  const sign = new THREE.Group();
-  sign.position.set(monument.x, .033, monument.z);
-  sign.rotation.y = monument.angle;
-  island.add(sign);
-
-  const stone = clay('#294952');
-  const enamel = new THREE.MeshBasicMaterial({ color: '#163746', toneMapped: false });
-  const brass = new THREE.MeshBasicMaterial({ color: '#e9ba7b', toneMapped: false });
-  const letteringEdge = clay('#efab76');
-  const cream = new THREE.MeshBasicMaterial({ color: '#fff3dc', toneMapped: false });
-  const limestone = clay('#d0b291');
-
-  function panel(width: number, bottom: number, top: number, corner: number, z: number, depth: number, material: THREE.Material) {
-    const half = width / 2;
-    const corners = [
-      [-half + corner, bottom], [half - corner, bottom], [half, bottom + corner], [half, top - corner],
-      [half - corner, top], [-half + corner, top], [-half, top - corner], [-half, bottom + corner],
-    ];
-    const shape = new THREE.Shape(corners.map(([x, y]) => new THREE.Vector2(x, y)));
-    return mesh(sign, new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false }), material, 0, 0, z);
+export function addHillside(island: THREE.Group) {
+  const hill = new THREE.Group();
+  hill.position.set(monument.x, 0, monument.z);
+  hill.rotation.y = monument.angle;
+  island.add(hill);
+  const random = randomGenerator(41);
+  const rock = new THREE.DodecahedronGeometry(1, 0);
+  const palette = ['#605a58', '#827267', '#a08b73', '#54734c', '#739156', '#345f49'].map(clay);
+  for (let i = -4; i <= 4; i++) {
+    const peak = 2.65 + (4 - Math.abs(i)) * 0.83 + random() * 1.45;
+    for (let layer = 0; layer < 3; layer++) {
+      const height = peak * (1 - layer * 0.28);
+      const x = i * 1.53 + random() * 0.35,
+        z = -1.75 + layer * 1.12;
+      const crag = mesh(hill, rock, palette[layer], x, 0, z);
+      crag.scale.set(1.79, height, 1.91);
+      crag.rotation.y = random() * 3;
+      mesh(hill, rock, palette[3 + (layer % 2)], x, height * 0.91, z).scale.set(1.29, height * 0.12, 1.31);
+    }
   }
-
-  const pieces: THREE.Mesh[] = [
-    box(sign, limestone, 12.1, .25, 2.05, 0, .125, 0, .095),
-    box(sign, limestone, 11.6, .25, 1.67, 0, .37, -.04, .075),
-    panel(11.3, .48, 4.59, .64, -.63, 1.22, stone),
-    panel(10.94, .63, 4.42, .57, .595, .044, brass),
-    panel(10.78, .71, 4.34, .53, .642, .026, enamel),
-  ];
-
-  // Each Vazirmatn line is shaped right to left before the outlines are extracted.
-  for (const geometry of extrudeLettering(outlines.flanor, 8.1, 2.38, .18)) {
-    pieces.push(mesh(sign, geometry, [cream, letteringEdge], 0, .92, .681));
+  for (let i = 0; i < 65; i++) {
+    const x = (random() - 0.5) * 15,
+      z = 2 + random() * 1.4;
+    const size = 0.22 + random() * 0.54;
+    mesh(hill, rock, palette[2 + (i % 4)], x, 0.18, z).scale.set(size, size * 0.83, size * 0.86);
   }
-  for (const geometry of extrudeLettering(outlines.studio, 2.45, .68, .095)) {
-    pieces.push(mesh(sign, geometry, [brass, letteringEdge], 0, 3.43, .681));
+  const post = clay('#374945'),
+    white = clay('#ffffff');
+  white.emissive.setHex(0x69768c);
+  for (let i = -6; i <= 6; i++) box(hill, post, 0.054, 2.38, 0.07, i, 0.99, 2.03, 0);
+  for (const [word, offset] of [
+    [outlines.flanor, -2.78],
+    [outlines.studio, -0.36],
+  ] as const) {
+    const letters = mesh(hill, extrudeLettering(word), white, offset * 2.48, 1.98, 2.18);
+    letters.scale.setScalar(2.48);
+    letters.rotation.x = -0.22;
   }
-  for (const side of [-1, 1]) {
-    pieces.push(box(sign, brass, 2.03, .065, .034, side * 2.62, 3.72, .683, .012));
-    const rosette = box(sign, brass, .19, .19, .046, side * 3.83, 3.72, .69, .012);
-    rosette.rotation.z = Math.PI / 4;
-    pieces.push(rosette);
-  }
-  breakables.add({ ...monument, halfX: 6.05, halfZ: 1.025 }, 4.63, pieces);
+  batch(hill);
+  let faded = false;
+  return (x: number, z: number) => {
+    const dx = x - monument.x,
+      dz = z - monument.z;
+    const behind = dx * 0.447 + dz * 0.894;
+    const obscure = Math.abs(dx * 0.894 - dz * 0.447) < 9 && behind < 0 && behind > -11;
+    if (obscure === faded) return;
+    faded = obscure;
+    for (const material of [...palette, post, white]) {
+      material.transparent = faded;
+      material.opacity = faded ? 0.18 : 1;
+      material.depthWrite = !faded;
+      material.needsUpdate = true;
+    }
+  };
 }

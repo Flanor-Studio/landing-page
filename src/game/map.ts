@@ -1,4 +1,4 @@
-import { coast, islandRadius, loop, mainStreet, paths, plazaOutline, plazaPoint, plazaWalk, pond, stations, type Point } from './layout';
+import { coast, islandRadius, roads, paths, plazaOutline, plazaPoint, plazaWalk, pond, stations, type Point } from './layout';
 
 const mapSpan = Math.max(islandRadius.x, islandRadius.z) * 2.32;
 export const atlasSize = { width: 768, height: 500 };
@@ -51,13 +51,13 @@ export function drawMap(context: CanvasRenderingContext2D, pose: Point & { headi
   context.stroke();
 
   path(coast, true, .879);
-  context.fillStyle = '#7e955f';
+  context.fillStyle = '#497558';
   context.fill();
 
   for (const route of paths) line(route, 1.65, '#e1c78e');
   line(plazaWalk, 2.8, '#f3e3bf');
-  for (const route of [loop, mainStreet]) line(route, 5.45, '#a17d63');
-  for (const route of [loop, mainStreet]) line(route, 4.1, '#eed0a0');
+  for (const route of roads.map(r => r.points)) line(route, 5.45, '#a17d63');
+  for (const route of roads.map(r => r.points)) line(route, 4.1, '#eed0a0');
   path(plazaOutline(), true);
   context.fillStyle = '#f3e3bf';
   context.fill();
@@ -81,16 +81,17 @@ export function drawMap(context: CanvasRenderingContext2D, pose: Point & { headi
   if (!atlas) {
     for (const { destination, x, z } of stations) {
       context.beginPath();
-      context.arc(x, z, 2.25, 0, Math.PI * 2);
+      context.arc(x, z, 3.2, 0, Math.PI * 2);
       context.fillStyle = visited.has(destination.id) ? destination.color : '#253b43';
       context.fill();
       context.strokeStyle = destination.color;
-      context.lineWidth = 1.02;
+      context.lineWidth = 1.55;
       context.stroke();
     }
   }
 
   context.translate(pose.x, pose.z);
+  context.scale(1.38, 1.38);
   context.rotate(-pose.heading);
   context.beginPath();
   context.moveTo(0, 3.65);
